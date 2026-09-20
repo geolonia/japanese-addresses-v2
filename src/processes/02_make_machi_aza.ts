@@ -7,8 +7,6 @@ import { MachiAzaData, MachiAzaPosData } from '../lib/abr_data/machi_aza.js';
 import { mergeDataLeftJoin } from '../lib/abr_data/index.js';
 import { dedupeAdjacentByKey, mergeMachiAzaMainRow, mergeMachiAzaPosRow } from '../lib/abr_data/machi_aza_dedup.js';
 import { rawToMachiAza } from './02_machi_aza.js';
-import { downloadAndExtractNlftpMlitFile, NlftpMlitDataRow } from '../lib/mlit_nlftp.js';
-import { createMergedApiData, filterMlitDataByPrefCity } from '../lib/abr_mlit_merge_tools.js';
 import { prefectureNameCodes } from '../lib/prefecture_name_codes.js';
 import { lgCodeMatch, loadSettings } from '../lib/settings.js';
 
@@ -81,12 +79,9 @@ async function main(argv: string[]) {
 
     let lastLGCode: string | undefined = undefined;
     let lastCityName: string | undefined = undefined;
-    const mlitData: NlftpMlitDataRow[] = await downloadAndExtractNlftpMlitFile(prefectureNameCodes[prefName]);
     let apiData: SingleMachiAza[] = [];
     for await (const raw of rawData) {
       if (lastLGCode !== raw.lg_code && lastLGCode !== undefined) {
-        const filteredMlit = filterMlitDataByPrefCity(mlitData, prefName, lastCityName!);
-        apiData = createMergedApiData(apiData, filteredMlit);
         const api: MachiAzaApi = { meta: { updated }, data: apiData };
         allCount += await outputMachiAzaData(outDir, prefName, lastCityName!, api);
         apiData = [];
@@ -98,8 +93,6 @@ async function main(argv: string[]) {
       apiData.push(rawToMachiAza(raw));
     }
     if (lastLGCode) {
-      const filteredMlit = filterMlitDataByPrefCity(mlitData, prefName, lastCityName!);
-      apiData = createMergedApiData(apiData, filteredMlit);
       const api: MachiAzaApi = { meta: { updated }, data: apiData };
       allCount += await outputMachiAzaData(outDir, prefName, lastCityName!, api);
     }
