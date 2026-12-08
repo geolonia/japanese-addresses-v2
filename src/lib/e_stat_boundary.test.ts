@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import test from 'node:test';
 
-import { EStatBoundary, EStatArea, eStatAdminCode, findEStatKeyCode, loadEStatBoundary } from './e_stat_boundary.js';
+import { EStatBoundary, EStatArea, eStatAdminCode, findEStatKeyCode, loadEStatAdminCodes, loadEStatBoundary } from './e_stat_boundary.js';
 import { withMockAgent } from '../test_helpers/mock_agent.js';
 import { createTempCacheDir } from '../test_helpers/fixture_cache.js';
 
@@ -93,23 +93,53 @@ await test.describe('loadEStatBoundary', async () => {
     });
   });
 
-  await test('ファイルが無い（404）市区町村は undefined を返す', async () => {
-    createTempCacheDir('e_stat_boundary_404');
-    await withMockAgent(async (mockAgent) => {
-      mockAgent.get(origin)
-        .intercept({ path: '/e-stat-boundary-2020/22/22138.json', method: 'GET' })
-        .reply(404, 'Not Found');
-      assert.strictEqual(await loadEStatBoundary('22138'), undefined);
-    });
-  });
-
-  await test('404 以外の失敗は例外にする（黙ってキーの無いデータを作らない）', async () => {
+  await test('取得に失敗したら例外にする（黙ってキーの無いデータを作らない）', async () => {
     createTempCacheDir('e_stat_boundary_403');
     await withMockAgent(async (mockAgent) => {
       mockAgent.get(origin)
         .intercept({ path: '/e-stat-boundary-2020/13/13101.json', method: 'GET' })
         .reply(403, 'Forbidden');
       await assert.rejects(loadEStatBoundary('13101'), /HTTP 403/);
+    });
+  });
+});
+
+await test.describe('loadEStatAdminCodes', async () => {
+  const origin = 'https://cdn.example.com';
+  test.before(() => {
+    process.env.E_STAT_BOUNDARY_BASE_URL = `${origin}/e-stat-boundary-2020`;
+  });
+  test.after(() => {
+    delete process.env.E_STAT_BOUNDARY_BASE_URL;
+  });
+
+  await test('index.json の市区町村コードを Set で返す', async () => {
+    createTempCacheDir('e_stat_index');
+    await withMockAgent(async (mockAgent) => {
+      mockAgent.get(origin)
+        .intercept({ path: '/e-stat-boundary-2020/index.json', method: 'GET' })
+        .reply(200, JSON.stringify({ admins: ['13101', '13106'] }));
+      assert.deepStrictEqual(await loadEStatAdminCodes(), new Set(['13101', '13106']));
+    });
+  });
+
+  await test('index.json が取れなければ例外にする', async () => {
+    createTempCacheDir('e_stat_index_403');
+    await withMockAgent(async (mockAgent) => {
+      mockAgent.get(origin)
+        .intercept({ path: '/e-stat-boundary-2020/index.json', method: 'GET' })
+        .reply(403, 'Forbidden');
+      await assert.rejects(loadEStatAdminCodes(), /HTTP 403/);
+    });
+  });
+
+  await test('index.json の形が違えば例外にする', async () => {
+    createTempCacheDir('e_stat_index_shape');
+    await withMockAgent(async (mockAgent) => {
+      mockAgent.get(origin)
+        .intercept({ path: '/e-stat-boundary-2020/index.json', method: 'GET' })
+        .reply(200, JSON.stringify(['13101']));
+      await assert.rejects(loadEStatAdminCodes(), /index\.json/);
     });
   });
 });

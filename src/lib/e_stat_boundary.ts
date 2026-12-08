@@ -77,28 +77,43 @@ export function eStatAdminCode(lgCode: number): string {
   return lgCode.toString().padStart(6, '0').slice(0, 5);
 }
 
+function baseUrl(): string {
+  return process.env.E_STAT_BOUNDARY_BASE_URL || DEFAULT_BASE_URL;
+}
+
+async function fetchText(url: string): Promise<string> {
+  const res = await fetchWithRetry(url, { headers: { 'User-Agent': USER_AGENT } });
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new Error(`${url}: HTTP ${res.status}: ${res.statusText}`);
+  }
+  return res.text();
+}
+
+/**
+ * 区域のファイルがある市区町村コード (5 桁) の一覧を index.json から取得します。
+ * 配信元の CDN は、無いファイルに 404 ではなく 403 を返すので、ファイルの有無はこの一覧で判断します。
+ */
+export async function loadEStatAdminCodes(): Promise<Set<string>> {
+  const url = `${baseUrl()}/index.json`;
+  const index = JSON.parse(await fetchText(url)) as { admins?: unknown };
+  if (!Array.isArray(index.admins) || !index.admins.every((a) => typeof a === 'string')) {
+    throw new Error(`${url}: index.json does not have an admins array of strings`);
+  }
+  return new Set(index.admins);
+}
+
 /**
  * 市区町村の町丁・字の区域を取得します。取得したファイルは CACHE_DIR に保存し、次からはそこから読みます。
- * 2020 年の国勢調査の後にできた市区町村など、ファイルが無い（404）ときは undefined を返します。
- * それ以外の失敗は例外にします。
+ * 取得に失敗したら例外にします。ファイルがあるかどうかは、先に loadEStatAdminCodes で確かめてください。
  * @param adminCode e-Stat の市区町村コード（5 桁）
  */
-export async function loadEStatBoundary(adminCode: string): Promise<EStatBoundary | undefined> {
+export async function loadEStatBoundary(adminCode: string): Promise<EStatBoundary> {
   const cacheFile = path.join(getCacheDir(), 'e_stat_boundary', `${adminCode}.json`);
   if (fs.existsSync(cacheFile)) {
     return JSON.parse(await fs.promises.readFile(cacheFile, 'utf8')) as EStatBoundary;
   }
-  const base = process.env.E_STAT_BOUNDARY_BASE_URL || DEFAULT_BASE_URL;
-  const url = `${base}/${adminCode.slice(0, 2)}/${adminCode}.json`;
-  const res = await fetchWithRetry(url, { headers: { 'User-Agent': USER_AGENT } });
-  if (res.status === 404) {
-    await res.body?.cancel();
-    return undefined;
-  }
-  if (!res.ok) {
-    throw new Error(`${url}: HTTP ${res.status}: ${res.statusText}`);
-  }
-  const text = await res.text();
+  const text = await fetchText(`${baseUrl()}/${adminCode.slice(0, 2)}/${adminCode}.json`);
   const boundary = JSON.parse(text) as EStatBoundary;
   await fs.promises.mkdir(path.dirname(cacheFile), { recursive: true });
   await fs.promises.writeFile(cacheFile, text);

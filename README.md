@@ -100,7 +100,7 @@ $ npm run run:99_create_stats # 統計情報を作成
 
 一方 `run:10_refresh_csv_ranges` は、`run:01` が生成する `ja.json`、`run:02` が生成する `{市区町村}.json`、`run:03` と `run:04` が生成する `.txt` ファイルをすべて参照します。`.txt` ファイルが無い市区町村はエラーにせずスキップされるため、先行ステップを実行していないと CSV レンジが更新されないまま処理が完了します。
 
-`run:12_add_e_stat_key_codes` は、市区町村ごとの区域を `https://cdn.geolonia.com/e-stat-boundary-2020/` から取得します。取得元は環境変数 `E_STAT_BOUNDARY_BASE_URL` で変えられます。区域のファイルが無い市区町村は、付けずに次へ進みます。
+`run:12_add_e_stat_key_codes` は、市区町村ごとの区域を `https://cdn.geolonia.com/e-stat-boundary-2020/` から取得します。取得元は環境変数 `E_STAT_BOUNDARY_BASE_URL` で変えられます。区域のファイルがあるかどうかは取得元の `index.json` で判断し、一覧に無い市区町村は付けずに次へ進みます。一覧にある市区町村の取得に失敗したときは、エラーで止まります。
 
 ### APIビルド設定
 

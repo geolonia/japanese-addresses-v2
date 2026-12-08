@@ -63,7 +63,7 @@ await test.describe('12_add_e_stat_key_codes', async () => {
     delete process.env.E_STAT_BOUNDARY_BASE_URL;
   });
 
-  await test('代表点を含む区域の KEY_CODE を e_stat_key_code に入れ、ファイルの無い市区町村はそのままにする', async () => {
+  await test('代表点を含む区域の KEY_CODE を e_stat_key_code に入れ、index.json に無い市区町村はそのままにする', async () => {
     createTempCacheDir('12_add_e_stat_key_codes');
     const apiDir = await fs.mkdtemp(path.join(os.tmpdir(), 'japanese-addresses-12-'));
     try {
@@ -74,8 +74,9 @@ await test.describe('12_add_e_stat_key_codes', async () => {
 
       await withMockAgent(async (mockAgent) => {
         const pool = mockAgent.get(origin);
+        // 千代田区 (13101) は一覧に無いので取りに行かない（行けばモックが無く失敗する）
+        pool.intercept({ path: '/e-stat-boundary-2020/index.json', method: 'GET' }).reply(200, JSON.stringify({ admins: ['13106'] }));
         pool.intercept({ path: '/e-stat-boundary-2020/13/13106.json', method: 'GET' }).reply(200, JSON.stringify(taitoBoundary));
-        pool.intercept({ path: '/e-stat-boundary-2020/13/13101.json', method: 'GET' }).reply(404, 'Not Found');
         await main(['', '', apiDir]);
       });
 
@@ -102,7 +103,9 @@ await test.describe('12_add_e_stat_key_codes', async () => {
       await fs.writeFile(path.join(apiDir, 'ja', '東京都', '台東区.json'), JSON.stringify(stale));
 
       await withMockAgent(async (mockAgent) => {
-        mockAgent.get(origin).intercept({ path: '/e-stat-boundary-2020/13/13106.json', method: 'GET' }).reply(200, JSON.stringify(taitoBoundary));
+        const pool = mockAgent.get(origin);
+        pool.intercept({ path: '/e-stat-boundary-2020/index.json', method: 'GET' }).reply(200, JSON.stringify({ admins: ['13106'] }));
+        pool.intercept({ path: '/e-stat-boundary-2020/13/13106.json', method: 'GET' }).reply(200, JSON.stringify(taitoBoundary));
         await main(['', '', apiDir]);
       });
 

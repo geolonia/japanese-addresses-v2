@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { cityName, MachiAzaApi, PrefectureApi, prefectureName } from '../data.js';
-import { eStatAdminCode, findEStatKeyCode, loadEStatBoundary } from '../lib/e_stat_boundary.js';
+import { eStatAdminCode, findEStatKeyCode, loadEStatAdminCodes, loadEStatBoundary } from '../lib/e_stat_boundary.js';
 
 /**
  * 各町字に、代表点を含む e-Stat の区域のコード (e_stat_key_code) を付けます。
@@ -13,6 +13,7 @@ async function main(argv: string[]) {
   const apiDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
   const api = JSON.parse(await fs.promises.readFile(path.join(apiDir, 'ja.json'), 'utf8')) as PrefectureApi;
 
+  const available = await loadEStatAdminCodes();
   let totalTowns = 0;
   let totalKeyed = 0;
   const missingCities: string[] = [];
@@ -32,11 +33,13 @@ async function main(argv: string[]) {
         throw e;
       }
 
-      const boundary = await loadEStatBoundary(eStatAdminCode(city.code));
-      if (!boundary) {
+      const adminCode = eStatAdminCode(city.code);
+      if (!available.has(adminCode)) {
+        // 2020年10月1日より後にできた市区町村など。ファイルは書き換えない
         missingCities.push(`${prefName}${cName}`);
         continue;
       }
+      const boundary = await loadEStatBoundary(adminCode);
 
       let keyed = 0;
       for (const ma of maData.data) {
