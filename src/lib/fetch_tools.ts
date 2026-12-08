@@ -3,10 +3,10 @@ import fs from 'node:fs';
 
 import { fetchWithRetry } from './fetch_with_retry.js';
 
-const USER_AGENT = 'curl/8.7.1';
+export const USER_AGENT = 'curl/8.7.1';
 const DEFAULT_CACHE_DIR = path.join(import.meta.dirname, '..', '..', 'cache');
 
-function getCacheDir(): string {
+export function getCacheDir(): string {
   return process.env.CACHE_DIR || DEFAULT_CACHE_DIR;
 }
 

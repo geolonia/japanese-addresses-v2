@@ -1,0 +1,64 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { cityName, MachiAzaApi, PrefectureApi, prefectureName } from '../data.js';
+import { eStatAdminCode, findEStatKeyCode, loadEStatBoundary } from '../lib/e_stat_boundary.js';
+
+/**
+ * 各町字に、代表点を含む e-Stat の区域のコード (e_stat_key_code) を付けます。
+ * 02 で作った町字一覧 (api/ja/{都道府県名}/{市区町村名}.json) を読み、書き戻します。
+ * 区域は geolonia/e-stat-boundary-2020 から市区町村ごとに取得します。
+ */
+async function main(argv: string[]) {
+  const apiDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
+  const api = JSON.parse(await fs.promises.readFile(path.join(apiDir, 'ja.json'), 'utf8')) as PrefectureApi;
+
+  let totalTowns = 0;
+  let totalKeyed = 0;
+  const missingCities: string[] = [];
+
+  for (const pref of api.data) {
+    for (const city of pref.cities) {
+      const prefName = prefectureName(pref);
+      const cName = cityName(city);
+      const file = path.join(apiDir, 'ja', prefName, `${cName}.json`);
+      let maData: MachiAzaApi;
+      try {
+        maData = JSON.parse(await fs.promises.readFile(file, 'utf8')) as MachiAzaApi;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+          continue;
+        }
+        throw e;
+      }
+
+      const boundary = await loadEStatBoundary(eStatAdminCode(city.code));
+      if (!boundary) {
+        missingCities.push(`${prefName}${cName}`);
+        continue;
+      }
+
+      let keyed = 0;
+      for (const ma of maData.data) {
+        const key = ma.point ? findEStatKeyCode(boundary, ma.point) : undefined;
+        if (key) {
+          ma.e_stat_key_code = key;
+          keyed++;
+        } else {
+          delete ma.e_stat_key_code;
+        }
+      }
+      await fs.promises.writeFile(file, JSON.stringify(maData));
+      console.log(`${prefName.padEnd(4, '　')} ${cName.padEnd(10, '　')}: ${keyed} / ${maData.data.length} 件の町字に e-Stat の区域コードを付けた`);
+      totalTowns += maData.data.length;
+      totalKeyed += keyed;
+    }
+  }
+
+  console.log(`全国: ${totalKeyed} / ${totalTowns} 件の町字に e-Stat の区域コードを付けた`);
+  if (missingCities.length > 0) {
+    console.log(`e-Stat の区域が無い市区町村 (${missingCities.length}): ${missingCities.join(', ')}`);
+  }
+}
+
+export default main;
