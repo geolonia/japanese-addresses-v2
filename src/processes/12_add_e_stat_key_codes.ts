@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { cityName, MachiAzaApi, PrefectureApi, prefectureName } from '../data.js';
+import { writeFileAtomic } from '../lib/write_file_atomic.js';
 import { eStatAdminCode, findEStatKeyCode, loadEStatAdminCodes, loadEStatBoundary } from '../lib/e_stat_boundary.js';
 
 /**
@@ -23,9 +24,9 @@ async function main(argv: string[]) {
       const prefName = prefectureName(pref);
       const cName = cityName(city);
       const file = path.join(apiDir, 'ja', prefName, `${cName}.json`);
-      let maData: MachiAzaApi;
+      let original: string;
       try {
-        maData = JSON.parse(await fs.promises.readFile(file, 'utf8')) as MachiAzaApi;
+        original = await fs.promises.readFile(file, 'utf8');
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
           continue;
@@ -33,17 +34,18 @@ async function main(argv: string[]) {
         throw e;
       }
 
+      const maData = JSON.parse(original) as MachiAzaApi;
+
       const adminCode = eStatAdminCode(city.code);
-      if (!available.has(adminCode)) {
-        // 2020年10月1日より後にできた市区町村など。ファイルは書き換えない
+      // 一覧に無い市区町村 (2020年10月1日より後にできた市区町村など) は、どの町字にも付けない
+      const boundary = available.has(adminCode) ? await loadEStatBoundary(adminCode) : undefined;
+      if (!boundary) {
         missingCities.push(`${prefName}${cName}`);
-        continue;
       }
-      const boundary = await loadEStatBoundary(adminCode);
 
       let keyed = 0;
       for (const ma of maData.data) {
-        const key = ma.point ? findEStatKeyCode(boundary, ma.point) : undefined;
+        const key = boundary && ma.point ? findEStatKeyCode(boundary, ma.point) : undefined;
         if (key) {
           ma.e_stat_key_code = key;
           keyed++;
@@ -51,7 +53,11 @@ async function main(argv: string[]) {
           delete ma.e_stat_key_code;
         }
       }
-      await fs.promises.writeFile(file, JSON.stringify(maData));
+      const updated = JSON.stringify(maData);
+      // 変わらないファイルは書き換えない
+      if (updated !== original) {
+        await writeFileAtomic(file, updated);
+      }
       console.log(`${prefName.padEnd(4, '　')} ${cName.padEnd(10, '　')}: ${keyed} / ${maData.data.length} 件の町字に e-Stat の区域コードを付けた`);
       totalTowns += maData.data.length;
       totalKeyed += keyed;

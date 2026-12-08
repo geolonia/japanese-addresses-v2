@@ -92,6 +92,27 @@ await test.describe('12_add_e_stat_key_codes', async () => {
     }
   });
 
+  await test('index.json に無い市区町村でも、前回の値は消す', async () => {
+    createTempCacheDir('12_add_e_stat_key_codes_unlisted');
+    const apiDir = await fs.mkdtemp(path.join(os.tmpdir(), 'japanese-addresses-12-'));
+    try {
+      await fs.mkdir(path.join(apiDir, 'ja', '東京都'), { recursive: true });
+      await fs.writeFile(path.join(apiDir, 'ja.json'), JSON.stringify({ ...jaJson, data: [{ ...jaJson.data[0], cities: [city(131016, '千代田区')] }] }));
+      const stale: MachiAzaApi = { meta: { updated: 0 }, data: [{ machiaza_id: '0001000', oaza_cho: '丸の内', point: [139.76, 35.68], e_stat_key_code: '131010010' }] };
+      await fs.writeFile(path.join(apiDir, 'ja', '東京都', '千代田区.json'), JSON.stringify(stale));
+
+      await withMockAgent(async (mockAgent) => {
+        mockAgent.get(origin).intercept({ path: '/e-stat-boundary-2020/index.json', method: 'GET' }).reply(200, JSON.stringify({ admins: ['13106'] }));
+        await main(['', '', apiDir]);
+      });
+
+      const out = JSON.parse(await fs.readFile(path.join(apiDir, 'ja', '東京都', '千代田区.json'), 'utf8')) as MachiAzaApi;
+      assert.ok(!('e_stat_key_code' in out.data[0]));
+    } finally {
+      await fs.rm(apiDir, { recursive: true, force: true });
+    }
+  });
+
   await test('2 回実行しても結果は同じ（前回の値を引きずらない）', async () => {
     createTempCacheDir('12_add_e_stat_key_codes_rerun');
     const apiDir = await fs.mkdtemp(path.join(os.tmpdir(), 'japanese-addresses-12-'));

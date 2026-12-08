@@ -93,6 +93,27 @@ await test.describe('loadEStatBoundary', async () => {
     });
   });
 
+  await test('取得元を変えたら、前の取得元のキャッシュは使わない', async () => {
+    createTempCacheDir('e_stat_boundary_source');
+    const a = boundary(area('131060230', '上野公園', [ring(0, 0, 1)]));
+    const b = boundary(area('131060290', '谷中', [ring(0, 0, 1)]));
+    await withMockAgent(async (mockAgent) => {
+      mockAgent.get(origin)
+        .intercept({ path: '/e-stat-boundary-2020/13/13106.json', method: 'GET' })
+        .reply(200, JSON.stringify(a));
+      mockAgent.get('https://other.example.com')
+        .intercept({ path: '/boundary/13/13106.json', method: 'GET' })
+        .reply(200, JSON.stringify(b));
+      assert.deepStrictEqual(await loadEStatBoundary('13106'), a);
+      process.env.E_STAT_BOUNDARY_BASE_URL = 'https://other.example.com/boundary';
+      try {
+        assert.deepStrictEqual(await loadEStatBoundary('13106'), b);
+      } finally {
+        process.env.E_STAT_BOUNDARY_BASE_URL = `${origin}/e-stat-boundary-2020`;
+      }
+    });
+  });
+
   await test('取得に失敗したら例外にする（黙ってキーの無いデータを作らない）', async () => {
     createTempCacheDir('e_stat_boundary_403');
     await withMockAgent(async (mockAgent) => {

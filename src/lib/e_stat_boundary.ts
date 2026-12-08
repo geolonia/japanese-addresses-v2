@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
 
 import { getCacheDir, USER_AGENT } from './fetch_tools.js';
 import { fetchWithRetry } from './fetch_with_retry.js';
+import { writeFileAtomic } from './write_file_atomic.js';
 
 /** 配信元。E_STAT_BOUNDARY_BASE_URL で変えられる（手元で作った docs/ を http-server で配信して使うときなど）。 */
 const DEFAULT_BASE_URL = 'https://cdn.geolonia.com/e-stat-boundary-2020';
@@ -104,18 +106,20 @@ export async function loadEStatAdminCodes(): Promise<Set<string>> {
 }
 
 /**
- * 市区町村の町丁・字の区域を取得します。取得したファイルは CACHE_DIR に保存し、次からはそこから読みます。
+ * 市区町村の町丁・字の区域を取得します。取得したファイルは CACHE_DIR に取得元ごとに保存し、次からはそこから読みます。
  * 取得に失敗したら例外にします。ファイルがあるかどうかは、先に loadEStatAdminCodes で確かめてください。
  * @param adminCode e-Stat の市区町村コード（5 桁）
  */
 export async function loadEStatBoundary(adminCode: string): Promise<EStatBoundary> {
-  const cacheFile = path.join(getCacheDir(), 'e_stat_boundary', `${adminCode}.json`);
+  // 取得元 (E_STAT_BOUNDARY_BASE_URL) を変えたときに、前の取得元のファイルを使わないよう、取得元ごとに分ける
+  const source = crypto.createHash('sha256').update(baseUrl()).digest('hex').slice(0, 16);
+  const cacheFile = path.join(getCacheDir(), 'e_stat_boundary', source, `${adminCode}.json`);
   if (fs.existsSync(cacheFile)) {
     return JSON.parse(await fs.promises.readFile(cacheFile, 'utf8')) as EStatBoundary;
   }
   const text = await fetchText(`${baseUrl()}/${adminCode.slice(0, 2)}/${adminCode}.json`);
   const boundary = JSON.parse(text) as EStatBoundary;
   await fs.promises.mkdir(path.dirname(cacheFile), { recursive: true });
-  await fs.promises.writeFile(cacheFile, text);
+  await writeFileAtomic(cacheFile, text);
   return boundary;
 }
