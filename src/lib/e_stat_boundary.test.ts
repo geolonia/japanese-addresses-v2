@@ -112,6 +112,8 @@ await test.describe('matchEStatKeyCode', async () => {
     );
     assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '青ヶ島村', point: [5, 5] }), '134020010');
     assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '霞ケ丘町', point: [5, 5] }), '131040140');
+    const w = boundary(area('13101001003', '本町３丁目', [ring(0, 0, 1)]));
+    assert.strictEqual(matchEStatKeyCode(w, { oaza_cho: '本町', chome: '3丁目', point: [5, 5] }), '13101001003');
   });
 
   await test('同じ名前の区域が複数あれば、代表点を含むものを返し、どれも含まなければ代表点で選ぶ', () => {
@@ -123,6 +125,15 @@ await test.describe('matchEStatKeyCode', async () => {
     assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '本町', point: [1.5, 0.5] }), '13101002001');
     assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '本町', point: [2.5, 0.5] }), '13101003001');
     assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '本町' }), undefined);
+  });
+
+  await test('小字の名前の区域が複数あって代表点がどれにも入らなければ、小字を除いた名前では比べず代表点で選ぶ', () => {
+    const k = boundary(
+      area('13305002001', '大字大久野', [ring(0, 0, 1)]),
+      area('13305002005', '大字大久野羽生', [ring(1, 0, 1)]),
+      area('13305002006', '大字大久野羽生', [ring(2, 0, 1)]),
+    );
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '大字大久野', koaza: '羽生', point: [5, 5] }), undefined);
   });
 
   await test('飛び地のように同じ KEY_CODE で同じ名前の Polygon が複数あっても、1 つの区域とみなす', () => {
