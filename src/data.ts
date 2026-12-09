@@ -115,15 +115,6 @@ export type SingleMachiAza = {
   /** 代表点 */
   point?: LngLat;
 
-  /**
-   * 代表点を含む、e-Stat の「令和2年国勢調査 小地域（町丁・字等別）境界データ」の区域のコード (KEY_CODE)。
-   * 区域の形は geolonia/e-stat-boundary-2020 の `<都道府県コード>/<市区町村コード>.json` で、
-   * 同じ KEY_CODE の Feature が該当します。代表点の無い町字や、どの区域にも入らない町字、
-   * 2020年10月1日より後に変わった市区町村の町字には存在しません。
-   * 複数の町字が同じ区域を指すことがあります (1 対 1 ではありません)。
-   */
-  e_stat_key_code?: string;
-
   /** CSV APIに付加情報が存在する場合、この町字のバイト範囲を指定します。 */
   csv_ranges?: {
     ["住居表示"]?: { start: number; length: number; };

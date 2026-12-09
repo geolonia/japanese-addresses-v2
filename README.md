@@ -67,11 +67,9 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja/<都道府県名>/<市区�
   {"machiaza_id":"0001000","oaza_cho":"北町","point":[139.735037,35.69995]},
 
   // 地番情報ありの住居表示実施「新宿区新宿三丁目」
-  {"machiaza_id":"0020003","oaza_cho":"新宿","chome":"三丁目","rsdt":true,"point":[139.703563,35.691227],"e_stat_key_code":"13104017003","csv_ranges":{"住居表示":{"start":151421,"length":19193},"地番":{"start":189779,"length":8895}}},
+  {"machiaza_id":"0020003","oaza_cho":"新宿","chome":"三丁目","rsdt":true,"point":[139.703563,35.691227],"csv_ranges":{"住居表示":{"start":151421,"length":19193},"地番":{"start":189779,"length":8895}}},
   ...
 ```
-
-`e_stat_key_code` は、代表点 (`point`) を含む e-Stat の「令和2年国勢調査 小地域（町丁・字等別）境界データ」の区域のコード (`KEY_CODE`) です。区域の形は [geolonia/e-stat-boundary-2020](https://github.com/geolonia/e-stat-boundary-2020) の `<都道府県コード>/<市区町村コード>.json` で、`KEY_CODE` が同じ Feature が該当します。代表点の無い町字、どの区域にも入らない町字、2020年10月1日より後に変わった市区町村の町字には付きません。複数の町字 (小字など) が同じ区域を指すことがあります。
 
 ### 注意
 
@@ -92,15 +90,12 @@ $ npm run run:02_make_machi_aza # 町字API作成
 $ npm run run:03_make_rsdt # 住居表示住所API作成
 $ npm run run:04_make_chiban # 地番住所API作成
 $ npm run run:10_refresh_csv_ranges # 町字APIのCSVレンジを更新 (01〜04 を先に実行しておく必要があります)
-$ npm run run:12_add_e_stat_key_codes # 町字APIに e-Stat の区域コードを付ける (01・02 を先に実行しておく必要があります)
 $ npm run run:99_create_stats # 統計情報を作成
 ```
 
 `run:01` 〜 `run:04` はそれぞれ独立して実行できます。町字マスターはアドレス・ベース・レジストリから直接取得するため、`run:03_make_rsdt` と `run:04_make_chiban` に `run:02_make_machi_aza` の出力は必要ありません。
 
 一方 `run:10_refresh_csv_ranges` は、`run:01` が生成する `ja.json`、`run:02` が生成する `{市区町村}.json`、`run:03` と `run:04` が生成する `.txt` ファイルをすべて参照します。`.txt` ファイルが無い市区町村はエラーにせずスキップされるため、先行ステップを実行していないと CSV レンジが更新されないまま処理が完了します。
-
-`run:12_add_e_stat_key_codes` は、市区町村ごとの区域を `https://cdn.geolonia.com/e-stat-boundary-2020/` から取得します。取得元は環境変数 `E_STAT_BOUNDARY_BASE_URL` で変えられます。区域のファイルがあるかどうかは取得元の `index.json` で判断し、一覧に無い市区町村は付けずに次へ進みます。一覧にある市区町村の取得に失敗したときは、エラーで止まります。
 
 ### APIビルド設定
 
@@ -167,8 +162,6 @@ prc_num1,prc_num2,prc_num3,lng,lat
 ## 出典
 
 本データは、「[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp)」（デジタル庁）をもとに株式会社 Geolonia が作成したものです。
-
-町字の `e_stat_key_code` は、「令和2年国勢調査 小地域（町丁・字等別）境界データ」（政府統計の総合窓口(e-Stat) https://www.e-stat.go.jp/ ）を加工して作成しています。
 
 上記のデータを元に、毎月 Geolonia にて更新作業を行っています。
 

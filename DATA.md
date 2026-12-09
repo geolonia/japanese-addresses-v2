@@ -22,8 +22,3 @@
 ## 国土交通省 位置参照情報
 
 * [大字・町丁目レベル 都道府県単位 (令和5年度)](https://nlftp.mlit.go.jp/cgi-bin/isj/dls/_choose_method.cgi)
-
-## 政府統計の総合窓口(e-Stat) 令和2年国勢調査 小地域（町丁・字等別）境界データ
-
-* [境界データ](https://www.e-stat.go.jp/gis/statmap-search?page=1&type=2&aggregateUnitForBoundary=A&toukeiCode=00200521&toukeiYear=2020&serveyId=A002005212020&coordsys=1&format=shape&datum=2000)
-  * 町字の `e_stat_key_code` を付けるときに使います。市区町村ごとの GeoJSON にした [geolonia/e-stat-boundary-2020](https://github.com/geolonia/e-stat-boundary-2020) から取得します。
