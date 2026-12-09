@@ -16,8 +16,9 @@ fi
 
 # Cloudflare の削除が全拠点に届くまで少し待つことがある
 for i in $(seq 1 10); do
-  public="$(curl -fsS "$PUBLIC/api/ja.json?verify=$(date +%s)" | jq -r .meta.updated)"
-  edge="$(curl -fsS "$PUBLIC/api/ja.json" | jq -r .meta.updated)"
+  # 一時的な通信の失敗では止めず、次の周回で取り直す
+  public="$(curl -fsS "$PUBLIC/api/ja.json?verify=$(date +%s)" | jq -r .meta.updated || true)"
+  edge="$(curl -fsS "$PUBLIC/api/ja.json" | jq -r .meta.updated || true)"
   if [ "$public" = "$want" ] && [ "$edge" = "$want" ]; then
     echo "公開 URL の ja.json は meta.updated=$want です"
     exit 0

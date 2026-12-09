@@ -11,6 +11,7 @@
 # aws s3 sync は使わない。sync は大きさと更新時刻で比べるので、戻すときに
 # 大きさが同じで控えの方が古いファイルを飛ばしてしまう。
 # 元に無いファイルは api/ から消さない（古い URL は引き続き取得できる）。
+# 戻すとき、控えに無いファイル（新しい配信で増えたファイル）と experimental/api.tar.zst は戻らない。
 set -euo pipefail
 
 BUCKET="${BUCKET:-japanese-addresses-v2.geoloniamaps.com}"
@@ -24,6 +25,10 @@ aws s3api head-object --bucket "$BUCKET" --key "$SOURCE/ja.json" >/dev/null
 BACKUP="backup/api-$(date -u +%Y%m%dT%H%M%SZ)"
 echo "backing up api/ to $BACKUP/"
 aws s3 cp --recursive --only-show-errors "s3://$BUCKET/api/" "s3://$BUCKET/$BACKUP/"
+# 以降で失敗しても戻せるよう、控えの名前は複製の直後に Summary へ書く
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  echo "- 配信前の控え: \`$BACKUP\`（戻すときは Promote Data をこの値で実行する）" >> "$GITHUB_STEP_SUMMARY"
+fi
 
 echo "copying $SOURCE/ to api/ (ja.json last)"
 aws s3 cp --recursive --only-show-errors --exclude="ja.json" "s3://$BUCKET/$SOURCE/" "s3://$BUCKET/api/"
@@ -32,15 +37,15 @@ aws s3 cp --only-show-errors "s3://$BUCKET/$SOURCE/ja.json" "s3://$BUCKET/api/ja
 # 作ったデータのアーカイブがあれば、experimental/ の配布物も差し替える（戻すときは差し替えない）
 if [[ "$SOURCE" == staging/* ]]; then
   ARCHIVE="${SOURCE%/api}/api.tar.zst"
-  if aws s3api head-object --bucket "$BUCKET" --key "$ARCHIVE" >/dev/null 2>&1; then
+  # 無いときだけ飛ばす。権限不足などほかの失敗は止める
+  if out="$(aws s3api head-object --bucket "$BUCKET" --key "$ARCHIVE" 2>&1)"; then
     aws s3 cp --only-show-errors "s3://$BUCKET/$ARCHIVE" "s3://$BUCKET/experimental/api.tar.zst"
+  elif [[ "$out" != *"Not Found"* && "$out" != *"404"* ]]; then
+    echo "$out" >&2
+    exit 1
   fi
 fi
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  {
-    echo "### 配信しました"
-    echo "- 配信元: \`$SOURCE\`"
-    echo "- 配信前の控え: \`$BACKUP\`（戻すときは Promote Data をこの値で実行する）"
-  } >> "$GITHUB_STEP_SUMMARY"
+  echo "- 配信元: \`$SOURCE\`（複製を終えました）" >> "$GITHUB_STEP_SUMMARY"
 fi

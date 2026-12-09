@@ -171,7 +171,7 @@ prc_num1,prc_num2,prc_num3,lng,lat
 1. GitHub Actions の **Create Data** を実行します。作ったデータは `https://japanese-addresses-v2.geoloniamaps.com/staging/<run_id>/api/` に置かれ、本番の `api/` は変わりません。ジョブの Summary に、配信中のデータとの件数の比較が出ます。
 2. staging のデータを確かめます。normalize-japanese-addresses の `config.japaneseAddressesApi` に `https://japanese-addresses-v2.geoloniamaps.com/staging/<run_id>/api/ja` を指定すると、配信前のデータで正規化を試せます。
 3. **Promote Data** を `source: staging/<run_id>/api` で実行します。今の `api/` を `backup/api-<UTC 時刻>/` に複製してから、staging のデータを `api/` に複製し、Cloudflare から `api/ja.json` を消します。作り直しはしないので、確かめたデータがそのまま配信されます。
-4. 戻すときは、Summary に出た控えを `source: backup/api-<UTC 時刻>` に指定して **Promote Data** を実行します。
+4. 戻すときは、Summary に出た控えを `source: backup/api-<UTC 時刻>` に指定して **Promote Data** を実行します。戻るのは控えにあるファイルだけで、新しい配信で増えたファイルと `experimental/api.tar.zst` は戻りません（戻した `ja.json` からは参照されません）。
 
 `ja.json` は必ず最後に置きます。normalize-japanese-addresses は `ja.json` の `meta.updated` を町字 JSON と `.txt` の URL の `?v=` に使うので、`ja.json` が新しくなった時点で、ほかのファイルは新しい URL で取り直されます。`ja.json` が先に新しくなると、新しい URL で古いファイルが取得され、最大 24 時間キャッシュされます。
 

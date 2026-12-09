@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 
-# 同時に 2 本走ると、同じ cache/ と staging/ の書き込みが競合する
+# 同時に 2 本走ると、同じ年月のキャッシュ (source-<年月>) の保存が競合する
 concurrency:
   group: create-data
   cancel-in-progress: false
