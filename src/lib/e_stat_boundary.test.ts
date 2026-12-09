@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import test from 'node:test';
 
-import { EStatBoundary, EStatArea, eStatAdminCode, findEStatKeyCode, loadEStatAdminCodes, loadEStatBoundary } from './e_stat_boundary.js';
+import { EStatBoundary, EStatArea, eStatAdminCode, findEStatKeyCode, loadEStatAdminCodes, loadEStatBoundary, matchEStatKeyCode } from './e_stat_boundary.js';
 import { withMockAgent } from '../test_helpers/mock_agent.js';
 import { createTempCacheDir } from '../test_helpers/fixture_cache.js';
 
@@ -60,6 +60,85 @@ await test.describe('findEStatKeyCode', async () => {
 
   await test('どの区域にも入らなければ undefined', () => {
     assert.strictEqual(findEStatKeyCode(boundary(area('131060001', 'a', [ring(0, 0, 1)])), [3, 3]), undefined);
+  });
+});
+
+await test.describe('matchEStatKeyCode', async () => {
+  // 浮間一丁目の代表点が浮間二丁目の区域に落ちている状態
+  const b = boundary(
+    area('13117020001', '浮間一丁目', [ring(0, 0, 1)]),
+    area('13117020002', '浮間二丁目', [ring(1, 0, 1)]),
+  );
+
+  await test('同じ名前の区域があれば、代表点がほかの区域にあってもそのコードを返す', () => {
+    assert.strictEqual(matchEStatKeyCode(b, { oaza_cho: '浮間', chome: '一丁目', point: [1.5, 0.5] }), '13117020001');
+  });
+
+  await test('同じ名前の区域があれば、代表点が無くてもそのコードを返す', () => {
+    assert.strictEqual(matchEStatKeyCode(b, { oaza_cho: '浮間', chome: '二丁目' }), '13117020002');
+  });
+
+  await test('同じ名前の区域が無ければ、代表点を含む区域のコードを返す', () => {
+    assert.strictEqual(matchEStatKeyCode(b, { oaza_cho: '浮間', chome: '九丁目', point: [1.5, 0.5] }), '13117020002');
+    assert.strictEqual(matchEStatKeyCode(b, { oaza_cho: '浮間', chome: '九丁目' }), undefined);
+  });
+
+  await test('小字があれば、大字・町と丁目と小字を続けた名前で比べ、無ければ大字・町と丁目までで比べる', () => {
+    const k = boundary(
+      area('13305002001', '大字大久野', [ring(0, 0, 1)]),
+      area('13305002005', '大字大久野羽生', [ring(1, 0, 1)]),
+    );
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '大字大久野', koaza: '羽生', point: [0.5, 0.5] }), '13305002005');
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '大字大久野', koaza: '沢', point: [5, 5] }), '13305002001');
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '大字大久野', koaza: '沢' }), '13305002001');
+  });
+
+  await test('小字の名前の区域が無く、代表点が同じ大字・町の中の区域にあれば、大字・町の区域より代表点の区域を返す', () => {
+    // 小字「フシコ昆布森」の区域は e-Stat では「大字昆布森村字伏古」という名前になっている
+    const k = boundary(
+      area('01661001000', '大字昆布森村', [ring(0, 0, 1)]),
+      area('01661001005', '大字昆布森村字伏古', [ring(1, 0, 1)]),
+      area('01661002000', '大字別保', [ring(2, 0, 1)]),
+    );
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '大字昆布森村', koaza: '字フシコ昆布森', point: [1.5, 0.5] }), '01661001005');
+    // 代表点がほかの大字の区域にあれば、大字・町の名前の区域を返す
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '大字昆布森村', koaza: '字フシコ昆布森', point: [2.5, 0.5] }), '01661001000');
+  });
+
+  await test('全角・半角と、ヶ・ケ、ヵ・カの違いは同じ名前とみなす', () => {
+    const k = boundary(
+      area('134020010', '青ケ島村', [ring(0, 0, 1)]),
+      area('131040140', '霞ヶ丘町', [ring(1, 0, 1)]),
+    );
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '青ヶ島村', point: [5, 5] }), '134020010');
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '霞ケ丘町', point: [5, 5] }), '131040140');
+  });
+
+  await test('同じ名前の区域が複数あれば、代表点を含むものを返し、どれも含まなければ代表点で選ぶ', () => {
+    const k = boundary(
+      area('13101001001', '本町', [ring(0, 0, 1)]),
+      area('13101002001', '本町', [ring(1, 0, 1)]),
+      area('13101003001', '新町', [ring(2, 0, 1)]),
+    );
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '本町', point: [1.5, 0.5] }), '13101002001');
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '本町', point: [2.5, 0.5] }), '13101003001');
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '本町' }), undefined);
+  });
+
+  await test('飛び地のように同じ KEY_CODE で同じ名前の Polygon が複数あっても、1 つの区域とみなす', () => {
+    const k = boundary(area('131060009', '本体', [ring(0, 0, 1)]), area('131060009', '本体', [ring(5, 5, 1)]));
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '本体' }), '131060009');
+  });
+
+  await test('水面調査区と、小地域のコードが無い区域は、名前が同じでも対象にしない', () => {
+    const k = boundary(area('131060999', '浮間', [ring(0, 0, 1)], '8154'), area('13117', '浮間', [ring(1, 0, 1)]));
+    assert.strictEqual(matchEStatKeyCode(k, { oaza_cho: '浮間' }), undefined);
+  });
+
+  await test('名前の無い町字は、名前の空の区域と一致させない', () => {
+    const k = boundary(area('13364001001', '', [ring(0, 0, 1)]));
+    assert.strictEqual(matchEStatKeyCode(k, {}), undefined);
+    assert.strictEqual(matchEStatKeyCode(k, { point: [0.5, 0.5] }), '13364001001');
   });
 });
 

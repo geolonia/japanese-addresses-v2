@@ -3,10 +3,10 @@ import path from 'node:path';
 
 import { cityName, MachiAzaApi, PrefectureApi, prefectureName } from '../data.js';
 import { writeFileAtomic } from '../lib/write_file_atomic.js';
-import { eStatAdminCode, findEStatKeyCode, loadEStatAdminCodes, loadEStatBoundary } from '../lib/e_stat_boundary.js';
+import { eStatAdminCode, loadEStatAdminCodes, matchEStatKeyCode, loadEStatBoundary } from '../lib/e_stat_boundary.js';
 
 /**
- * 各町字に、代表点を含む e-Stat の区域のコード (e_stat_key_code) を付けます。
+ * 各町字に、e-Stat の区域のコード (e_stat_key_code) を付けます。同じ名前の区域があればそれを、無ければ代表点を含む区域を使います。
  * 02 で作った町字一覧 (api/ja/{都道府県名}/{市区町村名}.json) を読み、書き戻します。
  * 区域は geolonia/e-stat-boundary-2020 から市区町村ごとに取得します。
  */
@@ -45,7 +45,7 @@ async function main(argv: string[]) {
 
       let keyed = 0;
       for (const ma of maData.data) {
-        const key = boundary && ma.point ? findEStatKeyCode(boundary, ma.point) : undefined;
+        const key = boundary ? matchEStatKeyCode(boundary, ma) : undefined;
         if (key) {
           ma.e_stat_key_code = key;
           keyed++;

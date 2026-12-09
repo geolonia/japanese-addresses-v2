@@ -47,6 +47,10 @@ const taito: MachiAzaApi = {
     { machiaza_id: '0003000', oaza_cho: '代表点なし' },
     // 代表点がどの区域にも入らない
     { machiaza_id: '0004000', oaza_cho: '区域の外', point: [139.0, 35.0] },
+    // 代表点は上野公園の区域にあるが、同じ名前の谷中の区域がある
+    { machiaza_id: '0005000', oaza_cho: '谷中', point: [139.765, 35.715] },
+    // 代表点は無いが、同じ名前の上野公園の区域がある
+    { machiaza_id: '0006000', oaza_cho: '上野公園' },
   ],
 };
 
@@ -63,7 +67,7 @@ await test.describe('12_add_e_stat_key_codes', async () => {
     delete process.env.E_STAT_BOUNDARY_BASE_URL;
   });
 
-  await test('代表点を含む区域の KEY_CODE を e_stat_key_code に入れ、index.json に無い市区町村はそのままにする', async () => {
+  await test('同じ名前の区域、無ければ代表点を含む区域の KEY_CODE を e_stat_key_code に入れ、index.json に無い市区町村はそのままにする', async () => {
     createTempCacheDir('12_add_e_stat_key_codes');
     const apiDir = await fs.mkdtemp(path.join(os.tmpdir(), 'japanese-addresses-12-'));
     try {
@@ -81,9 +85,9 @@ await test.describe('12_add_e_stat_key_codes', async () => {
       });
 
       const out = JSON.parse(await fs.readFile(path.join(apiDir, 'ja', '東京都', '台東区.json'), 'utf8')) as MachiAzaApi;
-      assert.deepStrictEqual(out.data.map((ma) => ma.e_stat_key_code), ['131060230', '131060290', undefined, undefined]);
+      assert.deepStrictEqual(out.data.map((ma) => ma.e_stat_key_code), ['131060230', '131060290', undefined, undefined, '131060290', '131060230']);
       assert.deepStrictEqual(out.data[0].csv_ranges, taito.data[0].csv_ranges);
-      assert.ok(!('e_stat_key_code' in out.data[2]), '代表点の無い町字には項目ごと付けない');
+      assert.ok(!('e_stat_key_code' in out.data[2]), '代表点が無く、同じ名前の区域も無い町字には項目ごと付けない');
 
       const chiyodaOut = await fs.readFile(path.join(apiDir, 'ja', '東京都', '千代田区.json'), 'utf8');
       assert.strictEqual(chiyodaOut, JSON.stringify(chiyoda), 'ファイルの無い市区町村は書き換えない');

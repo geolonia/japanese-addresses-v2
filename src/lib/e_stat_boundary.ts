@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
 
+import type { SingleMachiAza } from '../data.js';
+
 import { getCacheDir, USER_AGENT } from './fetch_tools.js';
 import { fetchWithRetry } from './fetch_with_retry.js';
 import { writeFileAtomic } from './write_file_atomic.js';
@@ -63,12 +65,67 @@ function inPolygon(point: [number, number], polygon: Polygon): boolean {
  * @param point 経度・緯度
  */
 export function findEStatKeyCode(boundary: EStatBoundary, point: [number, number]): string | undefined {
-  const hit = boundary.features.find((f) =>
-    f.properties.HCODE === HCODE_TOWN &&
-    hasSmallArea(f.properties.KEY_CODE) &&
-    inPolygon(point, f.geometry),
-  );
+  const hit = boundary.features.find((f) => isTownArea(f) && inPolygon(point, f.geometry));
   return hit?.properties.KEY_CODE;
+}
+
+/** 名前の比較用。全角・半角と、ヶ・ケ、ヵ・カの違いをそろえる */
+function normalizeName(name: string): string {
+  return name.normalize('NFKC').replace(/[ヶヵ]/g, (c) => (c === 'ヶ' ? 'ケ' : 'カ'));
+}
+
+function isTownArea(f: EStatArea): boolean {
+  return f.properties.HCODE === HCODE_TOWN && hasSmallArea(f.properties.KEY_CODE);
+}
+
+/**
+ * 町字に対応する町丁・字の区域の KEY_CODE を返します。
+ *
+ * 1. 同じ名前 (S_NAME) の区域があれば、そのコードを返します。名前は、大字・町と丁目と小字を続けたもので比べ、
+ *    一致する区域が無く小字があれば、大字・町と丁目までで比べます。ただし、代表点がその名前で始まる区域
+ *    （同じ大字・町の中のより細かい区域）にあれば、そちらを返します。
+ *    同じ名前で別の KEY_CODE の区域が複数あれば、代表点を含むものを返します。
+ * 2. 同じ名前の区域が無い（または複数あってどれも代表点を含まない）ときは、代表点を含む区域のコードを返します。
+ *
+ * 代表点だけで選ぶと、代表点が隣の区域（川の区域など）に落ちた町字に、隣の区域のコードが付くため、名前を優先します。
+ * @param boundary 市区町村の町丁・字の区域
+ * @param town 町字
+ */
+export function matchEStatKeyCode(
+  boundary: EStatBoundary,
+  town: Pick<SingleMachiAza, 'oaza_cho' | 'chome' | 'koaza' | 'point'>,
+): string | undefined {
+  const point = town.point;
+  const byPoint = () => (point ? boundary.features.find((f) => isTownArea(f) && inPolygon(point, f.geometry)) : undefined);
+  const base = normalizeName(`${town.oaza_cho || ''}${town.chome || ''}`);
+
+  const names = town.koaza ? [base + normalizeName(town.koaza), base] : [base];
+  for (const [i, name] of names.entries()) {
+    if (name === '') {
+      continue;
+    }
+    const same = boundary.features.filter((f) => isTownArea(f) && normalizeName(f.properties.S_NAME) === name);
+    const keys = new Set(same.map((f) => f.properties.KEY_CODE));
+    if (keys.size === 0) {
+      continue;
+    }
+    // 小字の名前の区域が無く、代表点が同じ大字・町の中のより細かい区域（「大字昆布森村字伏古」など）にあれば、そちらを使う
+    if (i > 0) {
+      const hit = byPoint();
+      if (hit && normalizeName(hit.properties.S_NAME).startsWith(name)) {
+        return hit.properties.KEY_CODE;
+      }
+    }
+    if (keys.size === 1) {
+      return [...keys][0];
+    }
+    const hit = point && same.find((f) => inPolygon(point, f.geometry));
+    if (hit) {
+      return hit.properties.KEY_CODE;
+    }
+    break;
+  }
+  return byPoint()?.properties.KEY_CODE;
 }
 
 /**
