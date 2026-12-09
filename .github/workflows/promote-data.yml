@@ -1,0 +1,60 @@
+name: Promote Data
+
+# Create Data が staging/ に置いたデータを、本番の api/ に配信する。
+# 配信前の api/ は backup/ に複製するので、戻すときも同じワークフローで backup/ を指定する。
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'staging/<run_id>/api（配信する）または backup/api-<name>（戻す）'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote-data
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    # id-token: write is required for AWS authentication
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-1
+
+      # 入力はシェルに直接埋め込まず、環境変数で渡す。形式はスクリプトが検査する
+      - name: Copy to api/
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: |
+          ./deploy/03_promote.sh "$SOURCE"
+
+      # normalize-japanese-addresses は ja.json の meta.updated を町字 JSON と .txt の ?v= に使うので、
+      # ja.json だけを消せば、利用側は新しい ?v= で取り直す
+      - name: Clear Cloudflare cache
+        env:
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
+        run: |
+          ./deploy/02_clear_cloudflare_cache.sh
+
+      - name: Verify
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: |
+          ./deploy/05_verify_promote.sh "$SOURCE"

@@ -164,6 +164,17 @@ prc_num1,prc_num2,prc_num3,lng,lat
 
 また、 `api/ja/{都道府県名}/{市区町村名}.json` の町字エンドポイントにも、町字ごとの `csv_ranges` として同じ情報が入っています。`start` はその町字の住所・位置情報データが始まるバイト位置、 `length` はそのデータのバイト長です (ヘッダー自体の範囲ではありません)。町字エンドポイントを既に読み込まれている場合は、ヘッダーを読まずにこちらをそのまま利用することをおすすめしております。
 
+## 配信データの更新
+
+配信データは、作成と配信を分けて更新します。
+
+1. GitHub Actions の **Create Data** を実行します。作ったデータは `https://japanese-addresses-v2.geoloniamaps.com/staging/<run_id>/api/` に置かれ、本番の `api/` は変わりません。ジョブの Summary に、配信中のデータとの件数の比較が出ます。
+2. staging のデータを確かめます。normalize-japanese-addresses の `config.japaneseAddressesApi` に `https://japanese-addresses-v2.geoloniamaps.com/staging/<run_id>/api/ja` を指定すると、配信前のデータで正規化を試せます。
+3. **Promote Data** を `source: staging/<run_id>/api` で実行します。今の `api/` を `backup/api-<UTC 時刻>/` に複製してから、staging のデータを `api/` に複製し、Cloudflare から `api/ja.json` を消します。作り直しはしないので、確かめたデータがそのまま配信されます。
+4. 戻すときは、Summary に出た控えを `source: backup/api-<UTC 時刻>` に指定して **Promote Data** を実行します。
+
+`ja.json` は必ず最後に置きます。normalize-japanese-addresses は `ja.json` の `meta.updated` を町字 JSON と `.txt` の URL の `?v=` に使うので、`ja.json` が新しくなった時点で、ほかのファイルは新しい URL で取り直されます。`ja.json` が先に新しくなると、新しい URL で古いファイルが取得され、最大 24 時間キャッシュされます。
+
 ## 出典
 
 本データは、「[アドレス・ベース・レジストリ](https://dataset.address-br.digital.go.jp)」（デジタル庁）をもとに株式会社 Geolonia が作成したものです。
