@@ -1,18 +1,23 @@
 name: Create Data
 
+# 作ったデータは staging/<run_id>/api/ に置くだけで、本番の api/ には触れない。
+# 中身を確かめてから Promote Data (promote-data.yml) で配信する。
 on:
-  # TODO: Run this workflow every month
-  # schedule:
-  #   - cron: '0 0 * * *'
   workflow_dispatch:
 
 # 既定は読み取りのみ。追加の権限が必要なジョブでだけ個別に宣言する
 permissions:
   contents: read
 
+# 同時に 2 本走ると、同じ年月のキャッシュ (source-<年月>) の保存が競合する
+concurrency:
+  group: create-data
+  cancel-in-progress: false
+
 jobs:
   create-data:
     runs-on: ubuntu-latest
+    timeout-minutes: 360
 
     # id-token: write is required for AWS authentication
     permissions:
@@ -44,10 +49,16 @@ jobs:
           node-version: 22
           cache: 'npm'
 
+      # cache/ には ABR のカタログ検索結果とダウンロードしたファイルが期限なしで入る。
+      # キーを固定すると、キャッシュが残っている間は古い元データで作り直すので、年月を入れる
+      - name: Cache key
+        id: cache-key
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
       - name: Cache
         uses: actions/cache@v6
         with:
-          key: 'v1'
+          key: source-${{ steps.cache-key.outputs.month }}
           path: cache
 
       # NOTE: このジョブは id-token: write を持つため ACTIONS_ID_TOKEN_REQUEST_* が全ステップに
@@ -65,34 +76,19 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ap-northeast-1
 
-      - name: Deploy to AWS
+      - name: Upload to staging
         run: |
-          ./deploy/01_sync_to_s3.sh
+          ./deploy/01_sync_to_s3.sh "staging/${GITHUB_RUN_ID}/api"
 
       - name: Create archive
         run: |
           ./deploy/01a_create_archive.sh
 
-      - name: Upload archive to S3
+      - name: Upload archive to staging
         run: |
-          aws s3 cp \
-            ./out/api.tar.zst s3://japanese-addresses-v2.geoloniamaps.com/experimental/api.tar.zst
+          aws s3 cp --only-show-errors \
+            ./out/api.tar.zst "s3://japanese-addresses-v2.geoloniamaps.com/staging/${GITHUB_RUN_ID}/api.tar.zst"
 
-  clear-cdn-cache:
-    needs:
-      - create-data
-
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # どのジョブも git 認証を使わないため、認証情報をワークツリーに残さない
-          persist-credentials: false
-
-      - name: Clear Cloudflare cache
-        env:
-          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
-          CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
+      - name: Summary
         run: |
-          ./deploy/02_clear_cloudflare_cache.sh
+          ./deploy/04_summarize_staging.sh "staging/${GITHUB_RUN_ID}/api" >> "$GITHUB_STEP_SUMMARY"
