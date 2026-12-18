@@ -1,0 +1,16 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  namespace: geolonia
+  name: japanese-addresses-v2
+  description: アドレス・ベース・レジストリを元に住所データを生成し、HTTP API として公開するツール
+  annotations:
+    github.com/project-slug: geolonia/japanese-addresses-v2
+  tags: ['service', 'library', 'tool']
+spec:
+  type: 'service'
+  lifecycle: 'production'
+  owner: group:geolonia/address
+  # accessGrants:
+  #   - team: group:geolonia/team-name
+  #     permission: write  # read | triage | write | maintain | admin
