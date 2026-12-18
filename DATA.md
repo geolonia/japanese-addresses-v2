@@ -18,7 +18,3 @@
 * 地番マスター (全国データなし、それぞれの市区町村個別でダウンロード)
   * (都道府県)(市区町村) `mt_parcel_cityXXXXXX`, 位置参照拡張 `mt_parcel_pos_cityXXXXXX`
   * [北海道 札幌市中央区 地番マスター (`mt_parcel_city011011`)](https://dataset.address-br.digital.go.jp/documents/d457223f85d3496baad76e6d3eb21d21/about), [位置参照拡張 (`mt_parcel_pos_city011011`)](https://dataset.address-br.digital.go.jp/documents/c2ba90dcb6df494da9b5fddfd16c3e36/about)
-
-## 国土交通省 位置参照情報
-
-* [大字・町丁目レベル 都道府県単位 (令和5年度)](https://nlftp.mlit.go.jp/cgi-bin/isj/dls/_choose_method.cgi)

@@ -3,7 +3,7 @@ import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
 /**
  * undici の MockAgent を有効にして fn を実行し、終了後に必ず元の dispatcher へ戻します。
  *
- * 第三者サービス(httpbin.org、nlftp.mlit.go.jp 等)やDNS解決に依存すると、
+ * 第三者サービス(httpbin.org 等)やDNS解決に依存すると、
  * そのサービスの障害でCIが落ちる。応答をモックに差し替えてオフラインで実行できるようにする。
  *
  * `disableNetConnect()` をここで常時有効化しているのが要点で、モックを定義し忘れた
