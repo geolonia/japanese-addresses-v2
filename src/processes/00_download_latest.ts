@@ -1,0 +1,188 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { ABR_SOURCES, matchSourcePath, sourcePath, type AbrSource } from '../lib/abr_sources.js';
+import { FEED_URL, parseFeed, type FeedEntry } from '../lib/abr_feed.js';
+import { cachedFilePath, downloadToCache, getCacheDir, isCacheFresh } from '../lib/abr_cache.js';
+import { extractCSVRecords } from '../lib/abr_reader.js';
+import { fetchWithRetry } from '../lib/fetch_with_retry.js';
+import { settingsLgCodes, writeManifest, type ManifestFile } from '../lib/manifest.js';
+import { lgCodeMatch, loadSettings, type ParsedSettings } from '../lib/settings.js';
+
+// 必要な zip として認めるホスト
+const ZIP_HOST = 'data.address-br.digital.go.jp';
+const CONCURRENCY = 8;
+const USER_AGENT = 'curl/8.7.1';
+
+const PREF_CODES = Array.from({ length: 47 }, (_, i) => String(i + 1).padStart(2, '0'));
+
+// フィードのエントリを、マニフェストの 1 件にする。最終更新日とホストを検査する
+function toManifestFile(
+  entry: FeedEntry,
+  source: AbrSource,
+  area: { prefCode?: string; lgCode?: string } = {},
+): ManifestFile {
+  if (!entry.lastModified) {
+    throw new Error(`フィードから最終更新日が読めません: ${entry.path}`);
+  }
+  const host = new URL(entry.url).host;
+  if (host !== ZIP_HOST) {
+    throw new Error(`想定外のホストです (${host}): ${entry.path}`);
+  }
+  const file: ManifestFile = {
+    key: source.key,
+    path: entry.path,
+    title: entry.title,
+    last_modified: entry.lastModified,
+  };
+  if (area.prefCode) file.pref_code = area.prefCode;
+  if (area.lgCode) file.lg_code = area.lgCode;
+  return file;
+}
+
+function requiredFile(
+  feed: Map<string, FeedEntry>,
+  source: AbrSource,
+  area: { prefCode?: string } = {},
+): ManifestFile {
+  const relPath = sourcePath(source.key, area);
+  const entry = feed.get(relPath);
+  if (!entry) {
+    throw new Error(`必須の zip がフィードにありません: ${relPath}`);
+  }
+  return toManifestFile(entry, source, area);
+}
+
+/**
+ * 必要な zip の一覧を決める(設計書 5.1・5.2)。
+ * - 全国単位: 常に取る
+ * - 都道府県単位: `${PP}000` が lgCodes に合う都道府県と、町字マスター(town_all)を
+ *   lgCodes で絞った行の都道府県の和集合
+ * - 市区町村単位: フィードにあるもののうち、lgCodes に合うもの(なくてもエラーにしない)
+ */
+export function selectRequiredFiles(
+  feed: Map<string, FeedEntry>,
+  settings: ParsedSettings,
+  townAllPrefCodes: Set<string>,
+): ManifestFile[] {
+  const files: ManifestFile[] = [];
+
+  for (const source of ABR_SOURCES.filter((s) => s.unit === 'national')) {
+    files.push(requiredFile(feed, source));
+  }
+
+  const prefCodes = PREF_CODES.filter((pp) => lgCodeMatch(settings, `${pp}000`) || townAllPrefCodes.has(pp));
+  for (const prefCode of prefCodes) {
+    for (const source of ABR_SOURCES.filter((s) => s.unit === 'pref')) {
+      files.push(requiredFile(feed, source, { prefCode }));
+    }
+  }
+
+  for (const entry of feed.values()) {
+    const matched = matchSourcePath(entry.path);
+    if (!matched?.lgCode) continue;
+    const source = ABR_SOURCES.find((s) => s.key === matched.key)!;
+    if (source.unit !== 'city' || !lgCodeMatch(settings, matched.lgCode)) continue;
+    files.push(toManifestFile(entry, source, { lgCode: matched.lgCode }));
+  }
+
+  return files;
+}
+
+type CacheState = 'new' | 'stale' | 'fresh';
+
+async function cacheState(file: ManifestFile): Promise<CacheState> {
+  if (await isCacheFresh(file.path, file.last_modified)) return 'fresh';
+  return fs.existsSync(cachedFilePath(file.path)) ? 'stale' : 'new';
+}
+
+// 新しくなければダウンロードし、実際に保存した日時を last_modified に入れて返す。
+// フィードを取ってからダウンロードするまでにサーバー側が更新され、Last-Modified が
+// フィードの日付と食い違ったときは、downloadToCache が警告し、受け取った値を保存する。
+// 次回はフィードと食い違うので取り直されるが、フィードが追いつけば止まるため、
+// 回数の上限などは設けない(設計書 5.4)。
+async function ensureFresh(file: ManifestFile, url: string, state: CacheState): Promise<ManifestFile> {
+  if (state === 'fresh') return file;
+  const { lastModified } = await downloadToCache(url, file.path, file.last_modified);
+  return { ...file, last_modified: lastModified };
+}
+
+// 並列数を limit に抑えて fn を実行する。失敗しても残りは最後まで実行し、
+// Promise.allSettled と同じ形で結果を返す
+async function runPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
+  const results = new Array<PromiseSettledResult<R>>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        results[i] = { status: 'fulfilled', value: await fn(items[i]) };
+      } catch (reason) {
+        results[i] = { status: 'rejected', reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+async function fetchFeed(): Promise<{ feed: Map<string, FeedEntry>; fetchedAt: string }> {
+  const res = await fetchWithRetry(FEED_URL, { headers: { 'User-Agent': USER_AGENT } });
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    throw new Error(`フィードの取得に失敗しました: HTTP ${res.status} ${FEED_URL}`);
+  }
+  const text = await res.text();
+  const fetchedAt = new Date().toISOString();
+  // 調べるときのため、生のフィードを残す
+  const feedPath = path.join(getCacheDir(), 'feed', 'dcat-us-1.1.json');
+  await fs.promises.mkdir(path.dirname(feedPath), { recursive: true });
+  await fs.promises.writeFile(feedPath, text);
+  return { feed: parseFeed(JSON.parse(text)), fetchedAt };
+}
+
+// 町字マスター(全国)を lgCodes で絞った行の都道府県コード
+async function readTownAllPrefCodes(relPath: string, settings: ParsedSettings): Promise<Set<string>> {
+  const prefCodes = new Set<string>();
+  const zip = await fs.promises.readFile(cachedFilePath(relPath));
+  for await (const row of extractCSVRecords<{ lg_code: string }>(zip)) {
+    if (lgCodeMatch(settings, row.lg_code)) {
+      prefCodes.add(row.lg_code.slice(0, 2));
+    }
+  }
+  return prefCodes;
+}
+
+// 01〜04 と同じ形にそろえるため argv を受け取るが、使わない
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function main(_argv: string[]): Promise<void> {
+  const settings = await loadSettings();
+  const { feed, fetchedAt } = await fetchFeed();
+  const urlOf = (file: ManifestFile) => feed.get(file.path)!.url;
+  const counts: Record<CacheState, number> = { new: 0, stale: 0, fresh: 0 };
+
+  // 都道府県の選択に町字マスターの中身を使うので、最初に最新にする
+  const townAllPlan = requiredFile(feed, ABR_SOURCES.find((s) => s.key === 'town_all')!);
+  const townAllState = await cacheState(townAllPlan);
+  counts[townAllState]++;
+  const townAll = await ensureFresh(townAllPlan, urlOf(townAllPlan), townAllState);
+  const townAllPrefCodes = await readTownAllPrefCodes(townAll.path, settings);
+
+  const rest = selectRequiredFiles(feed, settings, townAllPrefCodes).filter((f) => f.path !== townAll.path);
+  const plans = await Promise.all(rest.map(async (file) => ({ file, state: await cacheState(file) })));
+  for (const { state } of plans) counts[state]++;
+
+  const results = await runPool(plans, CONCURRENCY, ({ file, state }) => ensureFresh(file, urlOf(file), state));
+  const failures = results
+    .map((r, i) => (r.status === 'rejected' ? `${plans[i].file.path}: ${String(r.reason)}` : undefined))
+    .filter((s): s is string => s !== undefined);
+  if (failures.length > 0) {
+    throw new Error(`${failures.length} 件のダウンロードに失敗しました\n${failures.join('\n')}`);
+  }
+
+  const files = [townAll, ...results.map((r) => (r as PromiseFulfilledResult<ManifestFile>).value)];
+  await writeManifest({ feed_fetched_at: fetchedAt, lg_codes: settingsLgCodes(settings), files });
+
+  console.log(`新規: ${counts.new} 件 / 取り直し: ${counts.stale} 件 / 最新: ${counts.fresh} 件`);
+}
+
+export default main;
