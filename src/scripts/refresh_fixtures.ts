@@ -25,6 +25,7 @@ import mainMachiAza from '../processes/02_make_machi_aza.js';
 import mainRsdt from '../processes/03_make_rsdt.js';
 import mainChiban from '../processes/04_make_chiban.js';
 
+import { writeTestJaJson } from '../test_helpers/build_meta.js';
 import type { AbrSourceKey } from '../lib/abr_sources.js';
 import { loadManifest, writeManifest } from '../lib/manifest.js';
 import { unzipAndExtractZipBuffer } from '../lib/zip_tools.js';
@@ -142,6 +143,11 @@ async function refresh(spec: FixtureSpec): Promise<void> {
 
   try {
     await mainDownload(['', '']);
+    // 02 はビルド時刻を ja.json から読む。01 を steps に含めない fixture には、
+    // 01 が読む全国の zip を入れたくないので、ja.json だけをテスト用に置く
+    if (!spec.steps.includes(mainPrefCity)) {
+      writeTestJaJson(tmpOut, tmpCache, Math.floor(Date.now() / 1000));
+    }
     for (const step of spec.steps) {
       await step(['', '', tmpOut]);
     }
