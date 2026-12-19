@@ -10,7 +10,7 @@ import { machiAzaName, SingleChiban, SingleMachiAza } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
 import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
 import { rawToMachiAza } from './02_machi_aza.js';
-import { ChibanData, ChibanPosData } from '../lib/abr_data/chiban.js';
+import { CHIBAN_COLUMNS, CHIBAN_POS_COLUMNS, ChibanColumns, ChibanPosColumns } from '../lib/abr_data/chiban.js';
 import { mergeDataLeftJoin } from '../lib/abr_data/index.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
@@ -110,6 +110,16 @@ async function outputChibanData(outDir: string, outFilename: string, apiData: Ch
   console.log(`${outFilename}: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の地番を出力した`);
 }
 
+// 市区町村 1 つ分の地番と位置参照を結合した行。位置参照拡張が無ければ地番だけ
+export function streamChibanRows(lgCode: string, hasPos: boolean) {
+  const mainStream = streamCSVForKey<ChibanColumns>('parcel', { lgCode }, CHIBAN_COLUMNS);
+  const posStream = hasPos ?
+    streamCSVForKey<ChibanPosColumns>('parcel_pos', { lgCode }, CHIBAN_POS_COLUMNS)
+    :
+    (async function*() {})();
+  return mergeDataLeftJoin(mainStream, posStream, ['lg_code', 'machiaza_id', 'prc_id'], 'last');
+}
+
 async function processCity(
   ma: MachiAzaData,
   machiAzaDataByCode: Map<string, MachiAzaData>,
@@ -135,14 +145,7 @@ async function processCity(
     console.warn(`「${area} 地番マスター位置参照拡張」は配信されていないため、座標なしで出力します`);
   }
 
-  const mainStream = streamCSVForKey<ChibanData>('parcel', { lgCode });
-  const posStream = hasChibanPos ?
-    streamCSVForKey<ChibanPosData>('parcel_pos', { lgCode })
-    :
-    // 位置参照拡張データが無い場合もある
-    (async function*() {})();
-
-  const rawData = mergeDataLeftJoin(mainStream, posStream, ['lg_code', 'machiaza_id', 'prc_id'], 'last');
+  const rawData = streamChibanRows(lgCode, hasChibanPos);
 
   let currentMachiAza: MachiAzaData | undefined = undefined;
   const apiData: ChibanApi = [];
