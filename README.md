@@ -56,7 +56,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
 * 元データ(ABR)の版は `source.last_modified`(使った zip の最も新しい更新日時)と `source.digest`(使った zip の一覧のハッシュ。sha256)で表します。
 * 日時は文字列ではなく、日時として比べてください(表記の形が変わっても比べられるように)。
 
-`ja.json` の `source` は、使った zip 全体の版です。市区町村ごとの JSON(町字エンドポイント)の `source` は、その市区町村の都道府県単位・市区町村単位の zip だけの版です。
+`ja.json` の `source` は、使った zip 全体の版です。市区町村ごとの JSON(町字エンドポイント)の `source` は、その市区町村の都道府県単位・市区町村単位の zip だけの版です。住居表示・地番の zip は、その市区町村の `-住居表示.txt` または `-地番.txt` があるときだけ、市区町村の `source` に数えます。`source` は `run:10` が加えます(`run:02` だけでは `updated` と `built` だけが書かれます)。
 
 ### 元データ一覧エンドポイント
 
@@ -68,7 +68,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/sources.json
 
 ```
 { "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
-  { "path": "…/mt_pref_all.csv.zip", "title": "…", "last_modified": "…" },
+  { "path": "mt_town/pref/mt_town_pref13.csv.zip", "title": "東京都 町字マスター", "last_modified": "2026-12-17T08:38:01.000Z" },
   ...
 ```
 
@@ -118,9 +118,12 @@ $ npm run run:99_create_stats # 統計情報を作成
 
 `run:00_download_latest` は、フィードの最終更新日が変わった zip だけを取得し直し、`cache/` に zip とマニフェスト(`manifest.json`)を置きます。`run:01` 〜 `run:04` はネットワークにつながず、`cache/` に置かれた zip とマニフェストだけを読みます。そのため、`run:01` 〜 `run:04` を実行する前に、同じ settings(`lgCodes`)で `run:00_download_latest` を実行しておく必要があります(settings が違うとエラーになります)。
 
-`run:01` 〜 `run:04` はそれぞれ独立して実行できます。町字マスターもキャッシュから読むため、`run:03_make_rsdt` と `run:04_make_chiban` に `run:02_make_machi_aza` の出力は必要ありません。
+`run:01` は `ja.json` にビルド時刻と元データの版(`meta`)を書き、`run:02` はその `ja.json` からビルド時刻を読むため、`run:02_make_machi_aza` の前に `run:01` を実行しておく必要があります。`run:01`、`run:03`、`run:04` は互いに独立して実行できます。町字マスターもキャッシュから読むため、`run:03_make_rsdt` と `run:04_make_chiban` に `run:02_make_machi_aza` の出力は必要ありません。
 
-一方 `run:10_refresh_csv_ranges` は、`run:01` が生成する `ja.json`、`run:02` が生成する `{市区町村}.json`、`run:03` と `run:04` が生成する `.txt` ファイルをすべて参照します。`.txt` ファイルが無い市区町村はエラーにせずスキップされるため、先行ステップを実行していないと CSV レンジが更新されないまま処理が完了します。
+一方 `run:10_refresh_csv_ranges` は、`run:01` が生成する `ja.json`、`run:02` が生成する `{市区町村}.json`、`run:03` と `run:04` が生成する `.txt` ファイルをすべて参照します。`.txt` ファイルが無い市区町村にも、`meta`(`updated`・`built`・`source`)は書かれます(CSV レンジだけが付きません)。スキップされるのは、`lgCodes` の対象外の市区町村と、`run:02` の JSON が無い市区町村だけです。そのため、`run:03` と `run:04` を実行していないと、CSV レンジが付かないまま処理が完了します。次の場合はエラーになります。
+
+* `run:01` の実行後にマニフェストが変わった場合(`run:01` からやり直してください)
+* `.txt` ファイルはあるのに、その zip がマニフェストにない場合(前のビルドの `.txt` が残っているときは削除してください)
 
 ### APIビルド設定
 
