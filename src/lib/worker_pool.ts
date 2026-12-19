@@ -93,3 +93,12 @@ export async function runInWorkerPool<T, R>(
   }
   return results;
 }
+
+// 大きいタスクから配るための並べ替え。同じ大きさなら元の順のまま。tasks は変えない。
+// 最大のタスクを最後に始めると、それだけが残って全体の時間が延びるため。
+export function orderTasksBySize<T>(tasks: readonly T[], sizeOf: (task: T) => number): T[] {
+  return tasks
+    .map((task, index) => ({ task, index, size: sizeOf(task) }))
+    .sort((a, b) => (b.size - a.size) || (a.index - b.index))
+    .map(({ task }) => task);
+}

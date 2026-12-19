@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { resolveWorkerCount, runInWorkerPool, runWithConcurrency } from './worker_pool.js';
+import { orderTasksBySize, resolveWorkerCount, runInWorkerPool, runWithConcurrency } from './worker_pool.js';
 import type { EchoResult, EchoTask } from './worker_pool_echo.test_worker.js';
 
 const DEFAULT = Math.max(1, os.availableParallelism() - 1);
@@ -197,5 +197,14 @@ await test.describe('runInWorkerPool', async () => {
     const seen: number[] = [];
     await runInWorkerPool<EchoTask, EchoResult>(ECHO, [{ value: 1 }, { value: 2 }], { workers: 2, onSettled: (r) => { seen.push(r.value); } });
     assert.deepStrictEqual(seen.sort(), [1, 2]);
+  });
+});
+
+await test.describe('orderTasksBySize', async () => {
+  await test('it orders tasks by size, largest first, keeping the original order for equal sizes', () => {
+    const tasks = ['a', 'b', 'c', 'd', 'e'];
+    const sizes: Record<string, number> = { a: 1, b: 5, c: 3, d: 5, e: 0 };
+    assert.deepStrictEqual(orderTasksBySize(tasks, (t) => sizes[t]), ['b', 'd', 'c', 'a', 'e']);
+    assert.deepStrictEqual(tasks, ['a', 'b', 'c', 'd', 'e']);
   });
 });
