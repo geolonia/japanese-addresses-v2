@@ -8,6 +8,9 @@ import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
 import { rawToMachiAza } from './02_machi_aza.js';
 import { loadSettings } from '../lib/settings.js';
 import { prefectureNameCodes } from '../lib/prefecture_name_codes.js';
+import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
+import { cachedFilePath } from '../lib/abr_cache.js';
+import { findManifestFile, loadManifest } from '../lib/manifest.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
 // const HEADER_PBF_CHUNK_SIZE = 8_192;
@@ -245,13 +248,26 @@ async function main(argv: string[]) {
   // machiAzaData が既にフィルターされているので、そこからユニークな都道府県のみ抽出し、そのストリームのみ読み込むようにする
   const prefs = hasFilter ? new Set(machiAzaData.map((ma) => ma.pref)) : new Set(Object.keys(prefectureNameCodes));
 
-  for (const pref of prefs) {
-    await processRsdtPref({
-      prefCode: prefectureNameCodes[pref],
-      outDir,
-      machiAzaRows: machiAzaRowsByPref.get(pref) ?? [],
-    });
-  }
+  const tasks: RsdtPrefTask[] = [...prefs].map((pref) => ({
+    prefCode: prefectureNameCodes[pref],
+    outDir,
+    machiAzaRows: machiAzaRowsByPref.get(pref) ?? [],
+  }));
+  // 住居表示の zip の大きい都道府県から配る
+  const manifest = await loadManifest();
+  const zipSize = (task: RsdtPrefTask) => {
+    const file = findManifestFile(manifest, 'rsdt', { prefCode: task.prefCode });
+    if (!file) { return 0; }
+    try {
+      return fs.statSync(cachedFilePath(file.path)).size;
+    } catch {
+      return 0;
+    }
+  };
+  await runInWorkerPool<RsdtPrefTask, void>(
+    new URL('./03_rsdt_worker.ts', import.meta.url),
+    orderTasksBySize(tasks, zipSize),
+  );
 }
 
 export default main;
