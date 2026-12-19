@@ -35,7 +35,7 @@ export function* splitCSVLines(buf: Buffer): Generator<string> {
 // CSV 1 つ分のバッファを読み、1 行目を見出しにしたオブジェクトを 1 行ずつ返す。
 // ABR の CSV は引用符を使わない前提なので、引用符は解釈せず `,` で分ける(引用符を含む値は、引用符ごとそのまま値になる)。
 // 列数が見出しと違う行(空行を含む)は例外にする。以前の csv-parse(quote: false)と同じ振る舞い。
-// columns を渡すと、その列だけを見出しの順で持つオブジェクトを返す。
+// columns を渡すと、その列だけを見出しの順で持つオブジェクトを返す。見出しに無い列があれば例外にする。
 export function* recordsFromCSVBuffer<T>(csv: Buffer, columns?: readonly string[]): Generator<T> {
   let header: string[] | undefined = undefined;
   let picked: { name: string, index: number }[] = [];
@@ -45,6 +45,11 @@ export function* recordsFromCSVBuffer<T>(csv: Buffer, columns?: readonly string[
     const fields = line.split(',');
     if (typeof header === 'undefined') {
       header = fields;
+      // 列名が変わったときに座標などが黙って消えないよう、頼まれた列が見出しに無ければ止める
+      const missing = (columns ?? []).filter((name) => !fields.includes(name));
+      if (missing.length > 0) {
+        throw new Error(`CSV の見出しに列がありません: ${missing.join(', ')}`);
+      }
       const wanted = columns ? new Set(columns) : undefined;
       picked = header
         .map((name, index) => ({ name, index }))

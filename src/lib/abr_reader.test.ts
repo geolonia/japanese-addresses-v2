@@ -67,6 +67,11 @@ await test.describe('recordsFromCSVBuffer', async () => {
     assert.deepStrictEqual(records, [{ lg_code: '131016', rep_lon: '139.7' }]);
     assert.deepStrictEqual(Object.keys(records[0]), ['lg_code', 'rep_lon']);
   });
+
+  await test('columns の列が見出しに無いと例外を投げる(列名が変わったときに座標が黙って消えないように)', async () => {
+    await assert.rejects(readCSV('lg_code,rep_lon\n131016,139.7\n', ['lg_code', 'rep_srid']), /rep_srid/);
+    await assert.rejects(readCSV('lg_code,rep_lon\n', ['lg_code', 'rep_srid']), /rep_srid/);
+  });
 });
 
 await test.describe('splitCSVLines', async () => {
