@@ -28,11 +28,31 @@ export function prefectureName(pref: SinglePrefecture): string {
   return pref.pref;
 }
 
+export type SourceVersion = {
+  /**
+   * 対象の zip の最終更新日(ISO 8601)のうち、いちばん新しいもの。
+   * sources.json の last_modified と同じ値の最大値です。対象の範囲はファイルによって違います。
+   * 文字列ではなく日時として比べてください
+   */
+  last_modified: string;
+  /** 対象の zip の一覧のハッシュ(sha256、16 進数の小文字 64 文字)。zip が入れ替わったときにも変わります */
+  digest: string;
+};
+
+export type Meta = {
+  /**
+   * ビルド開始時刻(UNIX時間; 秒)。built と同じ時刻で、互換性のために残しています。
+   * 元データの版ではありません。1 回のビルドで出力したファイルは、すべて同じ値になります。
+   */
+  updated: number;
+  /** ビルド開始時刻(ISO 8601)。updated と同じ時刻です。今は UTC で書きます */
+  built?: string;
+  /** このファイルの元になったデータの版 */
+  source?: SourceVersion;
+};
+
 type Api<T> = {
-  meta: {
-    /** データ更新日(UNIX時間; 秒) */
-    updated: number;
-  };
+  meta: Meta;
   data: T;
 }
 
@@ -189,3 +209,15 @@ export function chibanToString(chiban: SingleChiban): string {
     .filter(Boolean)
     .join('-');
 }
+
+export type SingleSource = {
+  /** zip の URL のパス(ホスト名を除く)。例: mt_town/pref/mt_town_pref13.csv.zip */
+  path: string;
+  /** データセット名。例: 東京都 町字マスター */
+  title: string;
+  /** 最終更新日(ISO 8601) */
+  last_modified: string;
+};
+
+/** @file api/sources.json */
+export type SourcesApi = Api<SingleSource[]>;
