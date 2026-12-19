@@ -55,7 +55,7 @@ await test('マニフェストの zip を読み、lgCodes で行を絞る', asyn
 await test('マニフェストにないキーはエラーになる', async (t) => {
   t.after(restoreEnv);
   await setupCache(['^13']);
-  await assert.rejects(parseCSVForKey('parcel', { lgCode: '131059' }), /「parcel 131059」がマニフェストにありません/);
+  await assert.rejects(parseCSVForKey('parcel', { lgCode: '131059' }), /「parcel 131059」がマニフェストにありません。npm run run:00_download_latest を実行し直してください/);
   await assert.rejects(parseCSVForKey('town', { prefCode: '13' }), /「town 13」がマニフェストにありません/);
   await assert.rejects(parseCSVForKey('city'), /「city」がマニフェストにありません/);
 });
@@ -65,7 +65,7 @@ await test('マニフェストにあるのにファイルがないとエラー�
   await setupCache(['^13'], false);
   await assert.rejects(
     parseCSVForKey('parcel', { lgCode: '131016' }),
-    /キャッシュに .*mt_parcel_city131016\.csv\.zip がありません。00 を実行し直してください/,
+    /キャッシュに .*mt_parcel_city131016\.csv\.zip がありません。npm run run:00_download_latest を実行し直してください/,
   );
 });
 

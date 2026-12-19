@@ -44,7 +44,7 @@ export async function* streamCSVForKey<T = Record<string, string>>(key: AbrSourc
   const manifest = await loadManifest();
   const file = findManifestFile(manifest, key, area);
   if (!file) {
-    throw new Error(`「${describeArea(key, area)}」がマニフェストにありません`);
+    throw new Error(`「${describeArea(key, area)}」がマニフェストにありません。npm run run:00_download_latest を実行し直してください`);
   }
   const filePath = cachedFilePath(file.path);
   let zip: Buffer;
@@ -52,7 +52,7 @@ export async function* streamCSVForKey<T = Record<string, string>>(key: AbrSourc
     zip = await fs.promises.readFile(filePath);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error(`キャッシュに ${filePath} がありません。00 を実行し直してください`);
+      throw new Error(`キャッシュに ${filePath} がありません。npm run run:00_download_latest を実行し直してください`);
     }
     throw err;
   }
