@@ -5,10 +5,12 @@ import fs from 'node:fs/promises';
 import main from './02_make_machi_aza.js';
 import { MachiAzaApi } from '../data.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
+import { writeTestJaJson } from '../test_helpers/build_meta.js';
 
 await test.describe('with duplicate main/pos rows for 452092/0001000 (えびの市大字池島)', async () => {
+  let cacheDir: string;
   test.before(() => {
-    setupFixtureCache('processes_02_make_machi_aza_dedup');
+    cacheDir = setupFixtureCache('processes_02_make_machi_aza_dedup');
     process.env.SETTINGS_JSON = JSON.stringify({ lgCodes: ['452092'] });
   });
 
@@ -18,6 +20,7 @@ await test.describe('with duplicate main/pos rows for 452092/0001000 (えびの�
 
   await test('it collapses the duplicate main/pos rows into a single true entry', async () => {
     await fs.rm('./out/api_miyazaki_ebino_dedup', { recursive: true, force: true });
+    writeTestJaJson('./out/api_miyazaki_ebino_dedup', cacheDir, 1797656461);
     await main(['', '', './out/api_miyazaki_ebino_dedup']);
 
     const e = JSON.parse(await fs.readFile('./out/api_miyazaki_ebino_dedup/ja/宮崎県/えびの市.json', 'utf-8')) as MachiAzaApi;
