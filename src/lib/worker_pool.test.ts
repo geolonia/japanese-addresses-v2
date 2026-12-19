@@ -152,6 +152,25 @@ await test.describe('runWithConcurrency', async () => {
       /first failure/,
     );
   });
+
+  // 成功した worker で Promise.race が解けてから続きが動くまでの間に別の worker が失敗すると、
+  // その worker は finally で executing から外れ、以降の race にも Promise.all にも入らない。
+  // 失敗を executing とは別に覚えておかないと、例外を投げずに完了してしまう。
+  await test('it rethrows a failure that settles right after another worker wins the race', async () => {
+    const started: number[] = [];
+    await assert.rejects(
+      runWithConcurrency([0, 1, 2], 2, async (i) => {
+        started.push(i);
+        if (i === 0) {
+          await Promise.resolve();
+          throw new Error('missed failure');
+        }
+      }),
+      /missed failure/,
+    );
+    // 失敗の後は新しい item を起動しない
+    assert.deepStrictEqual(started, [0, 1]);
+  });
 });
 
 

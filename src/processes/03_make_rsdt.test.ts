@@ -9,6 +9,23 @@ import { getRangesFromCSV } from './10_refresh_csv_ranges.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
 
 await test.describe('with filter for 131059 (東京都文京区)', async () => {
+  // 比較の期待値は 1 ワーカーの main の出力。ほかのテストの出力に頼らず、単独でも動くように
+  // 最初に呼んだテストで 1 回だけ作る
+  const EXPECTED_DIR = './out/api_tokyo_bunkyo_w1';
+  let expectedReady: Promise<void> | undefined = undefined;
+  function expectedFile(): Promise<Buffer> {
+    expectedReady ??= (async () => {
+      await fs.rm(EXPECTED_DIR, { recursive: true, force: true });
+      process.env.ABR_WORKERS = '1';
+      try {
+        await main(['', '', EXPECTED_DIR]);
+      } finally {
+        delete process.env.ABR_WORKERS;
+      }
+    })();
+    return expectedReady.then(() => fs.readFile(`${EXPECTED_DIR}/ja/東京都/文京区-住居表示.txt`));
+  }
+
   test.before(() => {
     setupFixtureCache('processes_03_make_rsdt');
     process.env.SETTINGS_JSON = JSON.stringify({ lgCodes: ['131059'] });
@@ -45,7 +62,7 @@ await test.describe('with filter for 131059 (東京都文京区)', async () => {
     } finally {
       delete process.env.ABR_WORKERS;
     }
-    const expected = await fs.readFile('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt');
+    const expected = await expectedFile();
     const actual = await fs.readFile('./out/api_tokyo_bunkyo_w2/ja/東京都/文京区-住居表示.txt');
     assert(actual.equals(expected));
   });
@@ -55,7 +72,7 @@ await test.describe('with filter for 131059 (東京都文京区)', async () => {
     const machiAzaRows = (await parseCSVForKey<MachiAzaData>('town_all')).filter((ma) => ma.pref === '東京都');
     await processRsdtPref({ prefCode: '13', outDir: './out/api_tokyo_bunkyo_pref', machiAzaRows });
 
-    const expected = await fs.readFile('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt');
+    const expected = await expectedFile();
     const actual = await fs.readFile('./out/api_tokyo_bunkyo_pref/ja/東京都/文京区-住居表示.txt');
     assert(actual.equals(expected));
   });

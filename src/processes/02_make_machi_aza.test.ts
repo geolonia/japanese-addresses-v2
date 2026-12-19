@@ -33,12 +33,19 @@ await test.describe('with filter for 452092 (宮崎県えびの市)', async () =
   });
 
   await test('2 ワーカーでも同じ JSON と全国の件数を出す', async (t) => {
+    // 期待値はこのテストの中で 1 ワーカーで作る(ほかのテストの出力に頼らず、単独でも動くように)
+    const expectedDir = './out/api_miyazaki_ebino_w1';
     const outDir = './out/api_miyazaki_ebino_w2';
+    await fs.rm(expectedDir, { recursive: true, force: true });
     await fs.rm(outDir, { recursive: true, force: true });
+    writeTestJaJson(expectedDir, cacheDir, 1797656461);
     writeTestJaJson(outDir, cacheDir, 1797656461);
     const log = t.mock.method(console, 'log', () => {});
-    process.env.ABR_WORKERS = '2';
     try {
+      process.env.ABR_WORKERS = '1';
+      await main(['', '', expectedDir]);
+      log.mock.resetCalls();
+      process.env.ABR_WORKERS = '2';
       await main(['', '', outDir]);
     } finally {
       delete process.env.ABR_WORKERS;
@@ -46,7 +53,7 @@ await test.describe('with filter for 452092 (宮崎県えびの市)', async () =
     }
     const lines = log.mock.calls.map((c) => String(c.arguments[0]));
     assert(lines.includes('全国: 30 件の町字を出力した'), lines.join('\n'));
-    const expected = await fs.readFile('./out/api_miyazaki_ebino/ja/宮崎県/えびの市.json');
+    const expected = await fs.readFile(`${expectedDir}/ja/宮崎県/えびの市.json`);
     const actual = await fs.readFile(`${outDir}/ja/宮崎県/えびの市.json`);
     assert(actual.equals(expected));
   });

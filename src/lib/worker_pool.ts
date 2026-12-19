@@ -45,9 +45,17 @@ export async function runWithConcurrency<T>(
   onSettled?: () => void,
 ): Promise<void> {
   const executing = new Set<Promise<void>>();
+  // 最初の失敗は executing とは別に覚えておく。成功した worker で Promise.race が解けてから
+  // 続きが動くまでの間に別の worker が失敗すると、その worker は finally で executing から外れ、
+  // 以降の race にも Promise.all にも入らないため、executing だけを見ていると失敗を見落とす。
+  let failure: { error: unknown } | undefined = undefined;
   try {
     for (const item of items) {
+      if (failure) { break; }
       const p: Promise<void> = worker(item)
+        .catch((error: unknown) => {
+          failure ??= { error };
+        })
         .finally(() => {
           executing.delete(p);
           onSettled?.();
@@ -57,13 +65,15 @@ export async function runWithConcurrency<T>(
         await Promise.race(executing);
       }
     }
+  } finally {
+    // p は reject しない(失敗は failure に入る)ので、items の反復が例外を投げたときも含め、
+    // ここで実行中の残りを全部待てる
     await Promise.all(executing);
-  } catch (e) {
-    // 失敗した worker は .finally で executing から外れているため、ここで待つのは
-    // 実行中の残りだけ。allSettled は追加の失敗でも reject しないので、
-    // 最初の例外をそのまま投げ直せる。
-    await Promise.allSettled(executing);
-    throw e;
+  }
+  // failure は catch のコールバックの中で書き換わるが、TS はそれを追えず undefined に狭めるため型を明示する
+  const firstFailure = failure as { error: unknown } | undefined;
+  if (firstFailure) {
+    throw firstFailure.error;
   }
 }
 
