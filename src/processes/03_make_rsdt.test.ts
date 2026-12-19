@@ -37,6 +37,19 @@ await test.describe('with filter for 131059 (東京都文京区)', async () => {
     ]);
   });
 
+  await test('main writes the same file with 2 workers', async () => {
+    await fs.rm('./out/api_tokyo_bunkyo_w2', { recursive: true, force: true });
+    process.env.ABR_WORKERS = '2';
+    try {
+      await main(['', '', './out/api_tokyo_bunkyo_w2']);
+    } finally {
+      delete process.env.ABR_WORKERS;
+    }
+    const expected = await fs.readFile('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt');
+    const actual = await fs.readFile('./out/api_tokyo_bunkyo_w2/ja/東京都/文京区-住居表示.txt');
+    assert(actual.equals(expected));
+  });
+
   await test('processRsdtPref writes the same file as main for one prefecture', async () => {
     await fs.rm('./out/api_tokyo_bunkyo_pref', { recursive: true, force: true });
     const machiAzaRows = (await parseCSVForKey<MachiAzaData>('town_all')).filter((ma) => ma.pref === '東京都');
