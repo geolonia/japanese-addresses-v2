@@ -16,7 +16,15 @@ type DataRowWithGeometry = {
  * Reprojects Address Base Registry lon/lat data to EPSG:4326
  * @returns
  */
+// 変換器を SRID ごとに 1 回だけ作って使い回す(proj4(src, dst, coords) は呼ぶたびに定義を引き直す)
+const converters = new Map<string, proj4.Converter>();
+
 export function projectABRData(dataRow: DataRowWithGeometry): LngLat {
   const input: LngLat = [parseFloat(dataRow.rep_lon), parseFloat(dataRow.rep_lat)];
-  return proj4(dataRow.rep_srid, "EPSG:4326", input);
+  let converter = converters.get(dataRow.rep_srid);
+  if (!converter) {
+    converter = proj4(dataRow.rep_srid, "EPSG:4326");
+    converters.set(dataRow.rep_srid, converter);
+  }
+  return converter.forward(input);
 }
