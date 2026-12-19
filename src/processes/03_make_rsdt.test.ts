@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import test from 'node:test';
 
 import fs from 'node:fs/promises';
-import main, { processRsdtPref } from './03_make_rsdt.js';
+import main, { processRsdtPref, streamRsdtRows } from './03_make_rsdt.js';
 import { parseCSVForKey } from '../lib/abr_reader.js';
 import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
 import { getRangesFromCSV } from './10_refresh_csv_ranges.js';
@@ -25,6 +25,16 @@ await test.describe('with filter for 131059 (東京都文京区)', async () => {
     const headers = await getRangesFromCSV('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt');
     assert(typeof headers !== 'undefined');
     assert.equal(headers[0].name, '白山一丁目');
+  });
+
+  // 出力に使う列と結合キーだけを読む
+  await test('streamRsdtRows yields rows with only the columns 03 uses', async () => {
+    const rows = streamRsdtRows('13');
+    const first = (await rows.next()).value as Record<string, string>;
+    await rows.return?.(undefined);
+    assert.deepStrictEqual(Object.keys(first).sort(), [
+      'blk_id', 'blk_num', 'lg_code', 'machiaza_id', 'rep_lat', 'rep_lon', 'rep_srid', 'rsdt2_id', 'rsdt_id', 'rsdt_num', 'rsdt_num2',
+    ]);
   });
 
   await test('processRsdtPref writes the same file as main for one prefecture', async () => {

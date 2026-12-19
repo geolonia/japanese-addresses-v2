@@ -83,10 +83,14 @@ export type RsdtdspRsdtPosData = {
 export const RSDT_POS_COLUMNS = ['lg_code', 'machiaza_id', 'blk_id', 'rsdt_id', 'rsdt2_id', 'rep_lon', 'rep_lat', 'rep_srid'] as const;
 export type RsdtdspRsdtPosColumns = Pick<RsdtdspRsdtPosData, typeof RSDT_POS_COLUMNS[number]>;
 
-export type RsdtdspRsdtDataWithPos = RsdtdspRsdtData | RsdtdspRsdtData & RsdtdspRsdtPosColumns;
+// 03 が住居表示から使う列(結合キーと番号)
+export const RSDT_COLUMNS = ['lg_code', 'machiaza_id', 'blk_id', 'rsdt_id', 'rsdt2_id', 'blk_num', 'rsdt_num', 'rsdt_num2'] as const;
+export type RsdtdspRsdtColumns = Pick<RsdtdspRsdtData, typeof RSDT_COLUMNS[number]>;
+
+export type RsdtdspRsdtDataWithPos = RsdtdspRsdtColumns | RsdtdspRsdtColumns & RsdtdspRsdtPosColumns;
 
 export function mergeRsdtdspRsdtData(
-  rsdtdspRsdtData: AsyncIterableIterator<RsdtdspRsdtData>,
+  rsdtdspRsdtData: AsyncIterableIterator<RsdtdspRsdtColumns>,
   rsdtdspRsdtPosData: AsyncIterableIterator<RsdtdspRsdtPosColumns>
 ): AsyncIterableIterator<RsdtdspRsdtDataWithPos> {
   return mergeDataLeftJoin(rsdtdspRsdtData, rsdtdspRsdtPosData, ["lg_code", "machiaza_id", "blk_id", "rsdt_id", "rsdt2_id"], "all");

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
-import { mergeRsdtdspRsdtData, RSDT_POS_COLUMNS, RsdtdspRsdtData, RsdtdspRsdtPosColumns } from '../lib/abr_data/rsdtdsp_rsdt.js';
+import { mergeRsdtdspRsdtData, RSDT_COLUMNS, RSDT_POS_COLUMNS, RsdtdspRsdtColumns, RsdtdspRsdtPosColumns } from '../lib/abr_data/rsdtdsp_rsdt.js';
 import { machiAzaName, RsdtApi, SingleRsdt } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
 import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
@@ -159,6 +159,13 @@ export type RsdtPrefTask = {
   machiAzaRows: MachiAzaData[];
 };
 
+// 都道府県 1 つ分の住居表示と位置参照を結合した行
+export function streamRsdtRows(prefCode: string) {
+  const mainStream = streamCSVForKey<RsdtdspRsdtColumns>('rsdt', { prefCode }, RSDT_COLUMNS);
+  const posStream = streamCSVForKey<RsdtdspRsdtPosColumns>('rsdt_pos', { prefCode }, RSDT_POS_COLUMNS);
+  return mergeRsdtdspRsdtData(mainStream, posStream);
+}
+
 // 都道府県 1 つ分の住居表示を、市区町村ごとの -住居表示.txt に書き出す
 export async function processRsdtPref({ prefCode, outDir, machiAzaRows }: RsdtPrefTask): Promise<void> {
   const machiAzaDataByCode = new Map(machiAzaRows.map((city) => [
@@ -166,9 +173,7 @@ export async function processRsdtPref({ prefCode, outDir, machiAzaRows }: RsdtPr
     city
   ]));
 
-  const mainStream = streamCSVForKey<RsdtdspRsdtData>('rsdt', { prefCode });
-  const posStream = streamCSVForKey<RsdtdspRsdtPosColumns>('rsdt_pos', { prefCode }, RSDT_POS_COLUMNS);
-  const rawData = mergeRsdtdspRsdtData(mainStream, posStream);
+  const rawData = streamRsdtRows(prefCode);
 
   let lastOutPath: string | undefined = undefined;
 
