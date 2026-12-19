@@ -38,7 +38,7 @@ export function selectCitySourceFiles(
     files.find((f) => f.key === key && (f.lg_code !== undefined ? f.lg_code === lgCode : f.pref_code === prefCode));
   const require = (key: ManifestFile['key']): ManifestFile => {
     const file = find(key);
-    if (!file) throw new Error(`${lgCode} の ${key} がマニフェストにありません`);
+    if (!file) throw new Error(`${lgCode} の ${key} がマニフェストにありません(前のビルドの .txt が残っている場合は削除してください)`);
     return file;
   };
 
