@@ -5,7 +5,7 @@ import { FEED_URL, parseFeed, type FeedEntry } from '../lib/abr_feed.js';
 import { cachedFilePath, downloadToCache, getCacheDir, isCacheFresh } from '../lib/abr_cache.js';
 import { extractCSVRecords } from '../lib/abr_reader.js';
 import { fetchWithRetry } from '../lib/fetch_with_retry.js';
-import { settingsLgCodes, writeManifest, type ManifestFile } from '../lib/manifest.js';
+import { manifestPath, settingsLgCodes, writeManifest, type ManifestFile } from '../lib/manifest.js';
 import { lgCodeMatch, loadSettings, type ParsedSettings } from '../lib/settings.js';
 
 // 必要な zip として認めるホスト
@@ -155,6 +155,9 @@ async function readTownAllPrefCodes(relPath: string, settings: ParsedSettings): 
 // 01〜04 と同じ形にそろえるため argv を受け取るが、使わない
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function main(_argv: string[]): Promise<void> {
+  // 途中で失敗すると、前回のマニフェストが今のディスクの中身と食い違う。
+  // 01〜04 が古いマニフェストを信用しないよう、ダウンロードの前に消しておく
+  await fs.promises.rm(manifestPath(), { force: true });
   const settings = await loadSettings();
   const { feed, fetchedAt } = await fetchFeed();
   const urlOf = (file: ManifestFile) => feed.get(file.path)!.url;

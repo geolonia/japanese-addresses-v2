@@ -318,6 +318,8 @@ await test('必要な zip の URL のホストが data.address-br.digital.go.jp 
 
 await test('ダウンロードの 1 件が 500 で失敗しても、ほかは保存され、失敗した zip の正式な名前のファイルは残らない', async () => {
   createTempCacheDir('dl00_500');
+  // 前回の実行のマニフェスト。失敗した実行のあとに残ってはいけない
+  fs.writeFileSync(path.join(getCacheDir(), 'manifest.json'), '{}');
   const feed = loadFeed();
   const failing = 'mt_town_pos/pref/mt_town_pos_pref13.csv.zip';
   const others = PATHS_131016.filter((p) => p !== failing);
