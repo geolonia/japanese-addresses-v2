@@ -1,0 +1,95 @@
+import os from 'node:os';
+import { Piscina } from 'piscina';
+
+// ワーカー数(同時実行数の上限)を決める。既定は CPU 数 - 1(最小 1)。
+// 不正値をそのまま使うと runWithConcurrency の `executing.size >= concurrency` が常に false になり、
+// 上限が消えて全タスクが一斉に走る。0 や負値は逆に毎回待機して直列化する。
+// parseInt は末尾の不正文字を切り捨てるため ('1000workers' → 1000、'1.5' → 1)、
+// 全体が正の整数であることを正規表現で確かめてから Number で変換する。
+// 桁数が多すぎる入力は Number が Infinity を返し (`'9'.repeat(400)` など)、
+// `Infinity > 0` は真なので上限消滅と同じ結果になる。isSafeInteger で弾く。
+export function resolveWorkerCount(raw: string | undefined): number {
+  const fallback = Math.max(1, os.availableParallelism() - 1);
+  const trimmed = raw?.trim() ?? '';
+  if (!/^\d+$/.test(trimmed)) {
+    return fallback;
+  }
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+// items を最大 concurrency 個まで並行して worker に流す。
+// worker が reject したら、実行中の worker を待ってから最初の例外を投げ直す。
+// ここで待たずに抜けると、呼び出し元の process.exit(1) が書き込み中の .txt を切り捨て、
+// ヘッダーだけが揃った壊れたファイルが残る。その状態で 10_refresh_csv_ranges を通すと
+// 実体の無い領域を指す csv_ranges ができる。
+// 失敗以降の item を起動しない (= 中断する) 方針は変えない。全国分が欠けたまま
+// 完走するほうが気付きにくいため。
+export async function runWithConcurrency<T>(
+  items: Iterable<T>,
+  concurrency: number,
+  worker: (item: T) => Promise<void>,
+  onSettled?: () => void,
+): Promise<void> {
+  const executing = new Set<Promise<void>>();
+  try {
+    for (const item of items) {
+      const p: Promise<void> = worker(item)
+        .finally(() => {
+          executing.delete(p);
+          onSettled?.();
+        });
+      executing.add(p);
+      if (executing.size >= concurrency) {
+        await Promise.race(executing);
+      }
+    }
+    await Promise.all(executing);
+  } catch (e) {
+    // 失敗した worker は .finally で executing から外れているため、ここで待つのは
+    // 実行中の残りだけ。allSettled は追加の失敗でも reject しないので、
+    // 最初の例外をそのまま投げ直せる。
+    await Promise.allSettled(executing);
+    throw e;
+  }
+}
+
+export type WorkerPoolOptions<R> = {
+  /** 省略時は resolveWorkerCount(process.env.ABR_WORKERS) */
+  workers?: number;
+  /** タスクが成功するたびに、その結果で呼ぶ */
+  onSettled?: (result: R) => void;
+};
+
+// tasks を worker_threads のプールで実行し、結果を tasks と同じ順で返す。
+// workerUrl のモジュールの default export が 1 タスクを受け取って結果を返す。
+// プールは呼び出しのたびに作って最後に壊す。ワーカーは作った時点の process.env を持つため
+// (テストは CACHE_DIR や SETTINGS_JSON を実行中に書き換える)、モジュールの読み込み時には作らない。
+// 1 つでも失敗したら、以降のタスクは起動せず、実行中のタスクを待ってから最初の例外を投げる。
+export async function runInWorkerPool<T, R>(
+  workerUrl: URL,
+  tasks: readonly T[],
+  opts: WorkerPoolOptions<R> = {},
+): Promise<R[]> {
+  const workers = opts.workers ?? resolveWorkerCount(process.env.ABR_WORKERS);
+  const pool = new Piscina<T, R>({
+    filename: workerUrl.href,
+    minThreads: workers,
+    maxThreads: workers,
+  });
+  const results: R[] = new Array<R>(tasks.length);
+  try {
+    await runWithConcurrency(
+      tasks.map((task, index) => ({ task, index })),
+      workers,
+      async ({ task, index }) => {
+        const result = await pool.run(task);
+        results[index] = result;
+        opts.onSettled?.(result);
+      },
+    );
+  } finally {
+    await pool.destroy();
+  }
+  return results;
+}
