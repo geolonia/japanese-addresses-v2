@@ -9,14 +9,27 @@ import mainMachiAza from './02_make_machi_aza.js';
 import mainRsdt from './03_make_rsdt.js';
 import mainChiban from './04_make_chiban.js';
 
-import main from './10_refresh_csv_ranges.js'
-import { cityName, MachiAzaApi, PrefectureApi, prefectureName } from '../data.js';
+import main, { indexMachiAzaByName } from './10_refresh_csv_ranges.js'
+import { cityName, MachiAzaApi, PrefectureApi, prefectureName, SingleMachiAza } from '../data.js';
 import type { Manifest } from '../lib/manifest.js';
 import { computeSourceVersion } from '../lib/source_version.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
 import { readFileSync } from 'node:fs';
 
 const OUT = './out/api_wakayama_wakayama';
+
+await test.describe('indexMachiAzaByName', async () => {
+  // 今の 10 は町字を名前で find しており、同名なら最初の町字を使う
+  await test('it keeps the first machiAza for a duplicated name', () => {
+    const first = { machiaza_id: '0001001', oaza_cho: '葵町' } as SingleMachiAza;
+    const second = { machiaza_id: '0002001', oaza_cho: '葵町' } as SingleMachiAza;
+    const other = { machiaza_id: '0003001', oaza_cho: '西汀丁' } as SingleMachiAza;
+    const index = indexMachiAzaByName([first, second, other]);
+    assert.strictEqual(index.get('葵町'), first);
+    assert.strictEqual(index.get('西汀丁'), other);
+    assert.strictEqual(index.size, 2);
+  });
+});
 
 async function buildAll(out: string) {
   await fs.rm(out, { recursive: true, force: true });

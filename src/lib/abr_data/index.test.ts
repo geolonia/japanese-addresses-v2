@@ -1,17 +1,15 @@
 import assert from 'node:assert';
-import fsp from 'node:fs/promises';
-import os from 'node:os';
 import test, { describe } from 'node:test';
 
 import * as index from './index.js';
 
-// mergeDataLeftJoin は memory 引数で実装が切り替わる。
-//   memory: false → 一時ファイル上の SQLite で LEFT JOIN
-//   memory: true  → 右側を Map に読み込み、左側をストリーム照合する高速パス
-// 通常の結合結果は両者で一致する必要があるため、同じケースを両経路で検証する。
+// mergeDataLeftJoin は mode 引数で、右側に同じキーが複数あるときの扱いが変わる。
+//   'all'  → 一致する右側の行それぞれについて 1 行ずつ出す(以前の SQLite の LEFT JOIN と同じ。02/03 が使う)
+//   'last' → 右側の後の行だけを使う(04 が使う)
+// 右側のキーが一意なら結果は同じなので、同じケースを両方で検証する。
 const JOIN_PATHS = [
-  { label: 'sqlite path (memory: false)', memory: false },
-  { label: 'in-memory Map path (memory: true)', memory: true },
+  { label: "mode 'all'", memory: 'all' },
+  { label: "mode 'last'", memory: 'last' },
 ] as const;
 
 await describe('abr_data/index', async () => {
@@ -145,112 +143,49 @@ await describe('abr_data/index', async () => {
       });
     }
 
-    // SQLite パスは os.tmpdir() 配下に一時ディレクトリを作る。ジェネレータは yield 地点で
-    // 中断されるため、後始末を finally に置かないと消費側の break や例外で残留する。
-    await describe('temporary database cleanup on the sqlite path', async () => {
-      const TMP_PREFIX = 'merge-data-left-join-';
-      const countTmpDirs = async () => {
-        const entries = await fsp.readdir(os.tmpdir());
-        return entries.filter((entry) => entry.startsWith(TMP_PREFIX)).length;
-      };
-
+    // 以下は mode で挙動が異なる箇所と、以前の SQLite の json_patch と揃える必要がある箇所。
+    await describe('duplicate keys and field order', async () => {
       const left = async function *() {
         await Promise.resolve();
-        yield *[{ id: 1, name: 'Alice' }, { id: 2, name: 'Bob' }, { id: 3, name: 'Charlie' }];
+        yield *[{ id: 1, name: 'Alice' }, { id: 2, name: 'Bob' }];
       };
+      // id: 1 が 2 件(間に別のキーを挟む)
       const right = async function *() {
         await Promise.resolve();
-        yield *[{ id: 1, age: 25 }, { id: 2, age: 30 }, { id: 3, age: 35 }];
+        yield *[{ id: 1, age: 10 }, { id: 2, age: 30 }, { id: 1, age: 20 }];
       };
 
-      await test('it removes the temporary directory when the consumer breaks early', async () => {
-        const before = await countTmpDirs();
-
-        let seen = 0;
-        for await (const row of index.mergeDataLeftJoin(left(), right(), ['id'])) {
-          void row;
-          seen++;
-          break;
-        }
-
-        assert.strictEqual(seen, 1);
-        assert.strictEqual(await countTmpDirs(), before);
-      });
-
-      await test('it removes the temporary directory when the consumer throws', async () => {
-        const before = await countTmpDirs();
-
-        await assert.rejects(async () => {
-          for await (const row of index.mergeDataLeftJoin(left(), right(), ['id'])) {
-            void row;
-            throw new Error('consumer failed');
-          }
-        }, /consumer failed/);
-
-        assert.strictEqual(await countTmpDirs(), before);
-      });
-    });
-
-    // 以下は 2 つの経路で挙動が異なる箇所。どちらが正しいという話ではなく、
-    // 差分を明示して意図しない変化に気付けるようにするための特性テスト。
-    // memory: true を渡すのは 04_make_chiban.ts のみなので、影響範囲は地番の結合に限られる。
-    await describe('semantic differences between the two paths', async () => {
-      const left = async function *() {
-        await Promise.resolve();
-        yield *[{ id: 1, name: 'Alice' }];
-      };
-
-      // SQLite の LEFT JOIN は右側に同一キーが複数あると行が増える (ファンアウト) が、
-      // Map は最後の 1 件だけを保持するため 1 行に畳まれる。
-      await test('duplicate right-side keys fan out on the sqlite path', async () => {
-        const right = async function *() {
-          await Promise.resolve();
-          yield *[{ id: 1, age: 10 }, { id: 1, age: 20 }];
-        };
-
-        const res = await Array.fromAsync(
-          index.mergeDataLeftJoin(left(), right(), ['id'], false)
-        );
-
+      await test("mode 'all' yields one row per matching right row, in insertion order", async () => {
+        const res = await Array.fromAsync(index.mergeDataLeftJoin(left(), right(), ['id'], 'all'));
         assert.deepStrictEqual(res, [
           { id: 1, name: 'Alice', age: 10 },
           { id: 1, name: 'Alice', age: 20 },
+          { id: 2, name: 'Bob', age: 30 },
         ]);
       });
 
-      await test('duplicate right-side keys collapse to the last one on the Map path', async () => {
-        const right = async function *() {
-          await Promise.resolve();
-          yield *[{ id: 1, age: 10 }, { id: 1, age: 20 }];
-        };
-
-        const res = await Array.fromAsync(
-          index.mergeDataLeftJoin(left(), right(), ['id'], true)
-        );
-
+      await test("mode 'last' uses the last matching right row", async () => {
+        const res = await Array.fromAsync(index.mergeDataLeftJoin(left(), right(), ['id'], 'last'));
         assert.deepStrictEqual(res, [
           { id: 1, name: 'Alice', age: 20 },
+          { id: 2, name: 'Bob', age: 30 },
         ]);
       });
 
-      // SQLite パスの json_patch は値が null のキーを削除する RFC 7396 の挙動を持つが、
-      // Map パスの Object.assign は null をそのまま上書きする。
-      // 実際の CSV 由来のレコードは全フィールドが文字列 (Record<string, string>) なので
-      // 現状のパイプラインでは発生しないが、経路を差し替える際の注意点として残す。
-      await test('null right-side values delete the key on the sqlite path but survive on the Map path', async () => {
-        const right = async function *() {
+      // json_patch(l, r) と同じく、同名の列は右側の値で上書きされるが位置は左側のまま、
+      // 右側にしかない列は後ろに付く
+      await test("mode 'all' overrides same-named fields with the right value and keeps the left field order", async () => {
+        const l = async function *() {
           await Promise.resolve();
-          yield *[{ id: 1, age: null }];
+          yield *[{ id: '1', flg: '0', name: 'Alice' }];
         };
-
-        assert.deepStrictEqual(
-          await Array.fromAsync(index.mergeDataLeftJoin(left(), right(), ['id'], false)),
-          [{ id: 1, name: 'Alice' }],
-        );
-        assert.deepStrictEqual(
-          await Array.fromAsync(index.mergeDataLeftJoin(left(), right(), ['id'], true)),
-          [{ id: 1, name: 'Alice', age: null }],
-        );
+        const r = async function *() {
+          await Promise.resolve();
+          yield *[{ lon: '139.7', id: '1', flg: '1' }];
+        };
+        const res = await Array.fromAsync(index.mergeDataLeftJoin(l(), r(), ['id'], 'all'));
+        assert.deepStrictEqual(res, [{ id: '1', flg: '1', name: 'Alice', lon: '139.7' }]);
+        assert.deepStrictEqual(Object.keys(res[0]), ['id', 'flg', 'name', 'lon']);
       });
     });
   });
