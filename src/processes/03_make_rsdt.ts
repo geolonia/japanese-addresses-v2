@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { combineCSVParserIterators, CSVParserIterator, parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
-import { mergeRsdtdspRsdtData, RsdtdspRsdtData, RsdtdspRsdtPosData } from '../lib/abr_data/rsdtdsp_rsdt.js';
+import { mergeRsdtdspRsdtData, RSDT_POS_COLUMNS, RsdtdspRsdtData, RsdtdspRsdtPosColumns } from '../lib/abr_data/rsdtdsp_rsdt.js';
 import { machiAzaName, RsdtApi, SingleRsdt } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
 import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
@@ -168,14 +168,14 @@ async function main(argv: string[]) {
   const prefs = hasFilter ? new Set(machiAzaData.map((ma) => ma.pref)) : new Set(Object.keys(prefectureNameCodes));
 
   const mainStreams: CSVParserIterator<RsdtdspRsdtData>[] = [];
-  const posStreams: CSVParserIterator<RsdtdspRsdtPosData>[] = [];
+  const posStreams: CSVParserIterator<RsdtdspRsdtPosColumns>[] = [];
   for (const pref of prefs) {
     const prefCode = prefectureNameCodes[pref];
     mainStreams.push(streamCSVForKey<RsdtdspRsdtData>('rsdt', { prefCode }));
-    posStreams.push(streamCSVForKey<RsdtdspRsdtPosData>('rsdt_pos', { prefCode }));
+    posStreams.push(streamCSVForKey<RsdtdspRsdtPosColumns>('rsdt_pos', { prefCode }, RSDT_POS_COLUMNS));
   }
   const mainStream: CSVParserIterator<RsdtdspRsdtData> = combineCSVParserIterators(...mainStreams);
-  const posStream: CSVParserIterator<RsdtdspRsdtPosData> = combineCSVParserIterators(...posStreams);
+  const posStream: CSVParserIterator<RsdtdspRsdtPosColumns> = combineCSVParserIterators(...posStreams);
 
   const rawData = mergeRsdtdspRsdtData(mainStream, posStream);
 
