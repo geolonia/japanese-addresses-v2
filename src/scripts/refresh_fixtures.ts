@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // test/fixtures/cache/processes_* のフィクスチャを最新のABRデータで再生成するスクリプト。
 //
-// 各 process パイプラインを一時 CACHE_DIR で実行し、ダウンロードされた hub JSON と
-// データzipをfixtureディレクトリへ配置する。100KB以上の大きなzipは settings.lgCodes
-// に応じて行レベルで絞り込み、フィクスチャ全体のサイズを抑える。
+// 一時 CACHE_DIR で 00_download_latest と各 process を実行し、各ステップが読む zip だけを
+// URL のパスの構造のまま fixture ディレクトリへ配置して、manifest.json を書く。
+// 100KB以上の大きなzipは settings.lgCodes に応じて行レベルで絞り込み、
+// フィクスチャ全体のサイズを抑える。
 //
 // 使い方:
 //   npm run refresh:fixtures              # 全fixture
@@ -18,11 +19,14 @@ import { spawnSync } from 'node:child_process';
 
 import { parse as csvParse } from 'csv-parse/sync';
 
+import mainDownload from '../processes/00_download_latest.js';
 import mainPrefCity from '../processes/01_make_prefecture_city.js';
 import mainMachiAza from '../processes/02_make_machi_aza.js';
 import mainRsdt from '../processes/03_make_rsdt.js';
 import mainChiban from '../processes/04_make_chiban.js';
 
+import type { AbrSourceKey } from '../lib/abr_sources.js';
+import { loadManifest, writeManifest } from '../lib/manifest.js';
 import { unzipAndExtractZipBuffer } from '../lib/zip_tools.js';
 import { lgCodeMatch, parseSettings } from '../lib/settings.js';
 
@@ -33,6 +37,14 @@ const FIXTURES_DIR = path.join(REPO_ROOT, 'test', 'fixtures', 'cache');
 const SIZE_THRESHOLD = 100_000;
 
 type ProcessMain = (argv: string[]) => Promise<void>;
+
+// 各ステップが読む ABR テーブル。fixture にはこれらの zip だけを入れる。
+const STEP_KEYS = new Map<ProcessMain, readonly AbrSourceKey[]>([
+  [mainPrefCity, ['pref', 'pref_pos', 'city', 'city_pos']],
+  [mainMachiAza, ['town', 'town_pos']],
+  [mainRsdt, ['town_all', 'rsdt', 'rsdt_pos']],
+  [mainChiban, ['town_all', 'parcel', 'parcel_pos']],
+]);
 
 type FixtureSpec = {
   name: string;
@@ -129,37 +141,40 @@ async function refresh(spec: FixtureSpec): Promise<void> {
   process.env.SETTINGS_JSON = JSON.stringify({ lgCodes: spec.lgCodes });
 
   try {
+    await mainDownload(['', '']);
     for (const step of spec.steps) {
       await step(['', '', tmpOut]);
     }
 
+    const manifest = await loadManifest();
+    const keys = new Set<AbrSourceKey>();
+    for (const step of spec.steps) {
+      const stepKeys = STEP_KEYS.get(step);
+      if (!stepKeys) throw new Error(`STEP_KEYS にないステップです: ${step.name}`);
+      for (const k of stepKeys) keys.add(k);
+    }
+    const files = manifest.files.filter((f) => keys.has(f.key));
+
     const dest = path.join(FIXTURES_DIR, spec.name);
     fs.rmSync(dest, { recursive: true, force: true });
-    fs.mkdirSync(path.join(dest, 'hub'), { recursive: true });
-    fs.mkdirSync(path.join(dest, 'files'), { recursive: true });
 
-    const hubSrc = path.join(tmpCache, 'hub');
-    if (fs.existsSync(hubSrc)) {
-      for (const f of fs.readdirSync(hubSrc)) {
-        fs.cpSync(path.join(hubSrc, f), path.join(dest, 'hub', f));
+    for (const f of files) {
+      const src = path.join(tmpCache, 'files', f.path);
+      const out = path.join(dest, 'files', f.path);
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      const size = fs.statSync(src).size;
+      if (size < SIZE_THRESHOLD) {
+        fs.cpSync(src, out);
+      } else {
+        await filterZipByLgCode(src, out, spec.lgCodes);
+        const newSize = fs.statSync(out).size;
+        console.log(`  Filtered ${f.path}: ${size} -> ${newSize} bytes`);
       }
     }
 
-    const filesSrc = path.join(tmpCache, 'files');
-    if (fs.existsSync(filesSrc)) {
-      for (const f of fs.readdirSync(filesSrc)) {
-        const src = path.join(filesSrc, f);
-        const out = path.join(dest, 'files', f);
-        const size = fs.statSync(src).size;
-        if (size < SIZE_THRESHOLD) {
-          fs.cpSync(src, out);
-        } else {
-          await filterZipByLgCode(src, out, spec.lgCodes);
-          const newSize = fs.statSync(out).size;
-          console.log(`  Filtered ${f}: ${size} -> ${newSize} bytes`);
-        }
-      }
-    }
+    // writeManifest は CACHE_DIR 直下に書くので、fixture ディレクトリを指す
+    process.env.CACHE_DIR = dest;
+    await writeManifest({ ...manifest, files });
 
     const total = sizeOfDir(dest);
     console.log(`  Done: ${spec.name} (total ${formatBytes(total)})`);

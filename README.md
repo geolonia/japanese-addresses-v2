@@ -85,6 +85,7 @@ $ npm install
 $ npm run run:all # APIを全て生成する
 
 # オプション
+$ npm run run:00_download_latest # ABRのzipを取得してキャッシュを最新にする(01〜04 の前に必要)
 $ npm run run:01_make_prefecture_city # 都道府県・市区町村のみ作成
 $ npm run run:02_make_machi_aza # 町字API作成
 $ npm run run:03_make_rsdt # 住居表示住所API作成
@@ -93,7 +94,9 @@ $ npm run run:10_refresh_csv_ranges # 町字APIのCSVレンジを更新 (01〜04
 $ npm run run:99_create_stats # 統計情報を作成
 ```
 
-`run:01` 〜 `run:04` はそれぞれ独立して実行できます。町字マスターはアドレス・ベース・レジストリから直接取得するため、`run:03_make_rsdt` と `run:04_make_chiban` に `run:02_make_machi_aza` の出力は必要ありません。
+`run:00_download_latest` は、フィードの最終更新日が変わった zip だけを取得し直し、`cache/` に zip とマニフェスト(`manifest.json`)を置きます。`run:01` 〜 `run:04` はネットワークにつながず、`cache/` に置かれた zip とマニフェストだけを読みます。そのため、`run:01` 〜 `run:04` を実行する前に、同じ settings(`lgCodes`)で `run:00_download_latest` を実行しておく必要があります(settings が違うとエラーになります)。
+
+`run:01` 〜 `run:04` はそれぞれ独立して実行できます。町字マスターもキャッシュから読むため、`run:03_make_rsdt` と `run:04_make_chiban` に `run:02_make_machi_aza` の出力は必要ありません。
 
 一方 `run:10_refresh_csv_ranges` は、`run:01` が生成する `ja.json`、`run:02` が生成する `{市区町村}.json`、`run:03` と `run:04` が生成する `.txt` ファイルをすべて参照します。`.txt` ファイルが無い市区町村はエラーにせずスキップされるため、先行ステップを実行していないと CSV レンジが更新されないまま処理が完了します。
 

@@ -1,0 +1,22 @@
+{
+  "feed_fetched_at": "2026-08-11T14:35:29.000Z",
+  "lg_codes": [
+    "452092"
+  ],
+  "files": [
+    {
+      "key": "town",
+      "path": "mt_town/pref/mt_town_pref45.csv.zip",
+      "title": "宮崎県 町字マスター",
+      "last_modified": "2026-08-11T14:35:29.000Z",
+      "pref_code": "45"
+    },
+    {
+      "key": "town_pos",
+      "path": "mt_town_pos/pref/mt_town_pos_pref45.csv.zip",
+      "title": "宮崎県 町字マスター位置参照拡張",
+      "last_modified": "2026-08-11T14:35:29.000Z",
+      "pref_code": "45"
+    }
+  ]
+}

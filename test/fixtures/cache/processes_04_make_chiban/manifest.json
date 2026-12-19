@@ -1,0 +1,28 @@
+{
+  "feed_fetched_at": "2026-08-06T12:03:31.000Z",
+  "lg_codes": [
+    "465054"
+  ],
+  "files": [
+    {
+      "key": "parcel",
+      "path": "mt_parcel/city/mt_parcel_city465054.csv.zip",
+      "title": "鹿児島県 熊毛郡屋久島町 地番マスター",
+      "last_modified": "2026-08-06T12:03:22.000Z",
+      "lg_code": "465054"
+    },
+    {
+      "key": "parcel_pos",
+      "path": "mt_parcel_pos/city/mt_parcel_pos_city465054.csv.zip",
+      "title": "鹿児島県 熊毛郡屋久島町 地番マスター位置参照拡張",
+      "last_modified": "2026-08-06T12:03:23.000Z",
+      "lg_code": "465054"
+    },
+    {
+      "key": "town_all",
+      "path": "mt_town/mt_town_all.csv.zip",
+      "title": "全国 町字マスター",
+      "last_modified": "2026-08-06T12:03:31.000Z"
+    }
+  ]
+}

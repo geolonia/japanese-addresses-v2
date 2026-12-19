@@ -1,0 +1,80 @@
+{
+  "feed_fetched_at": "2026-08-06T12:04:17.000Z",
+  "lg_codes": [
+    "302015"
+  ],
+  "files": [
+    {
+      "key": "city",
+      "path": "mt_city/mt_city_all.csv.zip",
+      "title": "全国 市区町村マスター",
+      "last_modified": "2024-03-12T07:52:26.000Z"
+    },
+    {
+      "key": "city_pos",
+      "path": "mt_city_pos/mt_city_pos_all.csv.zip",
+      "title": "全国 市区町村マスター位置参照拡張",
+      "last_modified": "2024-03-14T05:43:10.000Z"
+    },
+    {
+      "key": "parcel",
+      "path": "mt_parcel/city/mt_parcel_city302015.csv.zip",
+      "title": "和歌山県 和歌山市 地番マスター",
+      "last_modified": "2026-08-06T12:04:07.000Z",
+      "lg_code": "302015"
+    },
+    {
+      "key": "parcel_pos",
+      "path": "mt_parcel_pos/city/mt_parcel_pos_city302015.csv.zip",
+      "title": "和歌山県 和歌山市 地番マスター位置参照拡張",
+      "last_modified": "2026-08-06T12:04:09.000Z",
+      "lg_code": "302015"
+    },
+    {
+      "key": "pref",
+      "path": "mt_pref/mt_pref_all.csv.zip",
+      "title": "全国 都道府県マスター",
+      "last_modified": "2024-01-10T02:16:38.000Z"
+    },
+    {
+      "key": "pref_pos",
+      "path": "mt_pref_pos/mt_pref_pos_all.csv.zip",
+      "title": "全国 都道府県マスター位置参照拡張",
+      "last_modified": "2024-01-11T06:46:26.000Z"
+    },
+    {
+      "key": "rsdt",
+      "path": "mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref30.csv.zip",
+      "title": "和歌山県 住居表示-住居マスター",
+      "last_modified": "2026-08-06T12:04:10.000Z",
+      "pref_code": "30"
+    },
+    {
+      "key": "rsdt_pos",
+      "path": "mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref30.csv.zip",
+      "title": "和歌山県 住居表示-住居マスター位置参照拡張",
+      "last_modified": "2026-08-06T12:04:09.000Z",
+      "pref_code": "30"
+    },
+    {
+      "key": "town_all",
+      "path": "mt_town/mt_town_all.csv.zip",
+      "title": "全国 町字マスター",
+      "last_modified": "2026-08-06T12:04:17.000Z"
+    },
+    {
+      "key": "town",
+      "path": "mt_town/pref/mt_town_pref30.csv.zip",
+      "title": "和歌山県 町字マスター",
+      "last_modified": "2026-03-10T10:25:58.000Z",
+      "pref_code": "30"
+    },
+    {
+      "key": "town_pos",
+      "path": "mt_town_pos/pref/mt_town_pos_pref30.csv.zip",
+      "title": "和歌山県 町字マスター位置参照拡張",
+      "last_modified": "2025-10-27T10:21:46.000Z",
+      "pref_code": "30"
+    }
+  ]
+}
