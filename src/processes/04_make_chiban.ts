@@ -142,7 +142,7 @@ async function processCity(
     // 位置参照拡張データが無い場合もある
     (async function*() {})();
 
-  const rawData = mergeDataLeftJoin(mainStream, posStream, ['lg_code', 'machiaza_id', 'prc_id'], true);
+  const rawData = mergeDataLeftJoin(mainStream, posStream, ['lg_code', 'machiaza_id', 'prc_id'], 'last');
 
   let currentMachiAza: MachiAzaData | undefined = undefined;
   const apiData: ChibanApi = [];

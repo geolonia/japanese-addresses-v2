@@ -12,9 +12,8 @@ import { makeMeta, readBuildMeta } from '../lib/build_meta.js';
 import { loadManifest } from '../lib/manifest.js';
 import { lgCodeMatch, loadSettings } from '../lib/settings.js';
 
-// mergeDataLeftJoin は SQLite の json_patch(main, pos) で行を結合しており、
-// 第2引数(pos)側のフィールドが第1引数(main)側の同名フィールドを無条件に
-// 上書きする。MachiAzaData と MachiAzaPosData は両方とも rsdt_addr_flg を
+// mergeDataLeftJoin は第2引数(pos)側のフィールドで第1引数(main)側の
+// 同名フィールドを無条件に上書きする。MachiAzaData と MachiAzaPosData は両方とも rsdt_addr_flg を
 // 持つため、このヘルパーを挟まないと pos 側の生の(main側と食い違うことが
 // ある)フラグが、main 側で dedup 時に正しくOR結合済みのフラグを黙って
 // 上書きしてしまう。そのため JOIN前に pos の全行から rsdt_addr_flg を除去し、
@@ -70,7 +69,7 @@ async function main(argv: string[]) {
       mergeMachiAzaPosRow,
       'pos',
     );
-    const rawData = mergeDataLeftJoin(mainStream, omitPosRsdtFlg(posStream), ['lg_code', 'machiaza_id']);
+    const rawData = mergeDataLeftJoin(mainStream, omitPosRsdtFlg(posStream), ['lg_code', 'machiaza_id'], 'all');
 
     let lastLGCode: string | undefined = undefined;
     let lastCityName: string | undefined = undefined;
