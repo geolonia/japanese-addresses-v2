@@ -11,17 +11,27 @@ export async function readBuildMeta(
   manifest: Manifest,
 ): Promise<{ updated: number; built: string; source: SourceVersion }> {
   const jaPath = path.join(outDir, 'ja.json');
-  const missing = new Error(`${outDir}/ja.json に meta がありません。01 を先に実行してください`);
   let raw: string;
   try {
     raw = await fs.promises.readFile(jaPath, 'utf-8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw missing;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error(`${jaPath} に meta がありません。01 を先に実行してください`);
+    }
     throw err;
   }
-  const meta = (JSON.parse(raw) as Partial<PrefectureApi>).meta;
+  let parsed: Partial<PrefectureApi>;
+  try {
+    parsed = JSON.parse(raw) as Partial<PrefectureApi>;
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      throw new Error(`${jaPath} を読めません(JSON として壊れています)。01 を先に実行してください`);
+    }
+    throw err;
+  }
+  const meta = parsed.meta;
   if (meta?.updated === undefined || meta.built === undefined || meta.source === undefined) {
-    throw missing;
+    throw new Error(`${jaPath} の meta に updated・built・source がそろっていません。01 を先に実行してください`);
   }
   if (computeSourceVersion(manifest.files).digest !== meta.source.digest) {
     throw new Error('マニフェストが 01 の実行後に変わっています。01 からやり直してください');

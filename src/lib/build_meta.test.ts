@@ -46,7 +46,7 @@ await test('ja.json がないと、01 を案内するエラーになる', async 
   const outDir = makeOutDir();
   await assert.rejects(
     readBuildMeta(outDir, manifestOf('2026-02-03T04:05:06.000Z')),
-    new Error(`${outDir}/ja.json に meta がありません。01 を先に実行してください`),
+    new Error(`${path.join(outDir, 'ja.json')} に meta がありません。01 を先に実行してください`),
   );
 });
 
@@ -55,7 +55,16 @@ await test('meta に source がないと、01 を案内するエラーになる'
   fs.writeFileSync(path.join(outDir, 'ja.json'), JSON.stringify({ meta: { updated: 1 }, data: [] }));
   await assert.rejects(
     readBuildMeta(outDir, manifestOf('2026-02-03T04:05:06.000Z')),
-    /01 を先に実行してください/,
+    /meta に updated・built・source がそろっていません。01 を先に実行してください/,
+  );
+});
+
+await test('ja.json が壊れていると、読めないことと 01 を案内するエラーになる', async () => {
+  const outDir = makeOutDir();
+  fs.writeFileSync(path.join(outDir, 'ja.json'), '{ broken');
+  await assert.rejects(
+    readBuildMeta(outDir, manifestOf('2026-02-03T04:05:06.000Z')),
+    /を読めません.*01 を先に実行してください$/,
   );
 });
 
