@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { parseCSVForKey } from '../lib/abr_reader.js';
-import { CityApi, PrefectureApi, SingleCity, SinglePrefecture } from '../data.js';
+import { CityApi, PrefectureApi, SingleCity, SinglePrefecture, SourcesApi } from '../data.js';
+import { loadManifest } from '../lib/manifest.js';
+import { buildTime, computeSourceVersion } from '../lib/source_version.js';
+import { makeMeta } from '../lib/build_meta.js';
 import { projectABRData } from '../lib/proj.js';
 import { CityData, CityPosData, mergeCityData } from '../lib/abr_data/city.js';
 import { mergePrefectureData, PrefData, PrefPosData } from '../lib/abr_data/prefecture.js';
@@ -28,7 +31,9 @@ function outputCityData(outDir: string, prefName: string, apiData: CityApi, pref
 }
 
 async function main(argv: string[]) {
-  const updated = Math.floor(Date.now() / 1000);
+  // ビルド時刻と元データの版は最初に一度だけ決め、書き出す全ファイルで同じ meta を使う
+  const manifest = await loadManifest();
+  const meta = makeMeta(buildTime(), computeSourceVersion(manifest.files));
   const outDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
   fs.mkdirSync(outDir, { recursive: true });
 
@@ -62,9 +67,7 @@ async function main(argv: string[]) {
   }
 
   const prefApi: PrefectureApi = {
-    meta: {
-      updated,
-    },
+    meta,
     data: prefApiData,
   };
 
@@ -76,9 +79,7 @@ async function main(argv: string[]) {
     allCount++;
     if (lastPref !== raw.pref && lastPref !== undefined) {
       const api: CityApi = {
-        meta: {
-          updated,
-        },
+        meta,
         data: apiData,
       };
       outputCityData(outDir, lastPref, api, prefApi);
@@ -104,9 +105,7 @@ async function main(argv: string[]) {
   }
   if (lastPref) {
     const api: CityApi = {
-      meta: {
-        updated,
-      },
+      meta,
       data: apiData,
     };
     outputCityData(outDir, lastPref, api, prefApi);
@@ -114,6 +113,15 @@ async function main(argv: string[]) {
 
   const outFile = path.join(outDir, 'ja.json');
   fs.writeFileSync(outFile, JSON.stringify(prefApi));
+
+  // 使った zip の一覧。パスの昇順に並べる
+  const sourcesApi: SourcesApi = {
+    meta,
+    data: [...manifest.files]
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+      .map(({ path, title, last_modified }) => ({ path, title, last_modified })),
+  };
+  fs.writeFileSync(path.join(outDir, 'sources.json'), JSON.stringify(sourcesApi));
 
   console.log(`全国: ${allCount} ${processedLgCodes.size} 件の市区町村を出力した`);
 }
