@@ -8,6 +8,8 @@ import { mergeDataLeftJoin } from '../lib/abr_data/index.js';
 import { dedupeAdjacentByKey, mergeMachiAzaMainRow, mergeMachiAzaPosRow } from '../lib/abr_data/machi_aza_dedup.js';
 import { rawToMachiAza } from './02_machi_aza.js';
 import { prefectureNameCodes } from '../lib/prefecture_name_codes.js';
+import { makeMeta, readBuildMeta } from '../lib/build_meta.js';
+import { loadManifest } from '../lib/manifest.js';
 import { lgCodeMatch, loadSettings } from '../lib/settings.js';
 
 // mergeDataLeftJoin は SQLite の json_patch(main, pos) で行を結合しており、
@@ -41,8 +43,10 @@ async function outputMachiAzaData(
 }
 
 async function main(argv: string[]) {
-  const updated = Math.floor(Date.now() / 1000);
   const outDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
+  // ja.json(01 の出力)がなければ、または今のマニフェストと違えばここで止める
+  const { updated, built } = await readBuildMeta(outDir, await loadManifest());
+  const meta = makeMeta({ updated, built });
   fs.mkdirSync(outDir, { recursive: true });
 
   let allCount = 0;
@@ -73,7 +77,7 @@ async function main(argv: string[]) {
     let apiData: SingleMachiAza[] = [];
     for await (const raw of rawData) {
       if (lastLGCode !== raw.lg_code && lastLGCode !== undefined) {
-        const api: MachiAzaApi = { meta: { updated }, data: apiData };
+        const api: MachiAzaApi = { meta, data: apiData };
         allCount += await outputMachiAzaData(outDir, prefName, lastCityName!, api);
         apiData = [];
       }
@@ -84,7 +88,7 @@ async function main(argv: string[]) {
       apiData.push(rawToMachiAza(raw));
     }
     if (lastLGCode) {
-      const api: MachiAzaApi = { meta: { updated }, data: apiData };
+      const api: MachiAzaApi = { meta, data: apiData };
       allCount += await outputMachiAzaData(outDir, prefName, lastCityName!, api);
     }
   }

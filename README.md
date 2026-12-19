@@ -26,7 +26,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
 例: [https://japanese-addresses-v2.geoloniamaps.com/api/ja.json](https://japanese-addresses-v2.geoloniamaps.com/api/ja.json)
 
 ```
-{ "meta": { "updated": 00000 }, "data": [
+{ "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
   {
 	"code": 10006,
 	"pref": "北海道",
@@ -50,6 +50,28 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
   ...
 ```
 
+`meta` の読み方:
+
+* `updated` はビルド開始時刻(Unix 時刻・秒)です。元データの版ではありません。`built` は同じ時刻を ISO 8601(UTC)で表したものです。
+* 元データ(ABR)の版は `source.last_modified`(使った zip の最も新しい更新日時)と `source.digest`(使った zip の一覧のハッシュ。sha256)で表します。
+* 日時は文字列ではなく、日時として比べてください(表記の形が変わっても比べられるように)。
+
+`ja.json` の `source` は、使った zip 全体の版です。市区町村ごとの JSON(町字エンドポイント)の `source` は、その市区町村の都道府県単位・市区町村単位の zip だけの版です。住居表示・地番の zip は、その市区町村の `-住居表示.txt` または `-地番.txt` があるときだけ、市区町村の `source` に数えます。`source` は `run:10` が加えます(`run:02` だけでは `updated` と `built` だけが書かれます)。
+
+### 元データ一覧エンドポイント
+
+```
+https://japanese-addresses-v2.geoloniamaps.com/api/sources.json
+```
+
+`ja.json` のビルドに使った zip の一覧です。`meta` は `ja.json` と同じです。`path` の昇順に並びます。
+
+```
+{ "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
+  { "path": "mt_town/pref/mt_town_pref13.csv.zip", "title": "東京都 町字マスター", "last_modified": "2026-12-17T08:38:01.000Z" },
+  ...
+```
+
 ### 町字エンドポイント
 
 ```
@@ -61,7 +83,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja/<都道府県名>/<市区�
 例: [https://japanese-addresses-v2.geoloniamaps.com/api/ja/%E6%9D%B1%E4%BA%AC%E9%83%BD/%E6%96%B0%E5%AE%BF%E5%8C%BA.json](https://japanese-addresses-v2.geoloniamaps.com/api/ja/%E6%9D%B1%E4%BA%AC%E9%83%BD/%E6%96%B0%E5%AE%BF%E5%8C%BA.json)
 
 ```
-{ "meta": { "updated": 00000 }, "data": [
+{ "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
   ...
   // 地番情報なしの住居表示未実施大字「新宿区北町」
   {"machiaza_id":"0001000","oaza_cho":"北町","point":[139.735037,35.69995]},
@@ -96,9 +118,16 @@ $ npm run run:99_create_stats # 統計情報を作成
 
 `run:00_download_latest` は、フィードの最終更新日が変わった zip だけを取得し直し、`cache/` に zip とマニフェスト(`manifest.json`)を置きます。`run:01` 〜 `run:04` はネットワークにつながず、`cache/` に置かれた zip とマニフェストだけを読みます。そのため、`run:01` 〜 `run:04` を実行する前に、同じ settings(`lgCodes`)で `run:00_download_latest` を実行しておく必要があります(settings が違うとエラーになります)。
 
-`run:01` 〜 `run:04` はそれぞれ独立して実行できます。町字マスターもキャッシュから読むため、`run:03_make_rsdt` と `run:04_make_chiban` に `run:02_make_machi_aza` の出力は必要ありません。
+`run:01` は `ja.json` にビルド時刻と元データの版(`meta`)を書き、`run:02` はその `ja.json` からビルド時刻を読むため、`run:02_make_machi_aza` の前に `run:01` を実行しておく必要があります。`run:01`、`run:03`、`run:04` は互いに独立して実行できます。町字マスターもキャッシュから読むため、`run:03_make_rsdt` と `run:04_make_chiban` に `run:02_make_machi_aza` の出力は必要ありません。
 
-一方 `run:10_refresh_csv_ranges` は、`run:01` が生成する `ja.json`、`run:02` が生成する `{市区町村}.json`、`run:03` と `run:04` が生成する `.txt` ファイルをすべて参照します。`.txt` ファイルが無い市区町村はエラーにせずスキップされるため、先行ステップを実行していないと CSV レンジが更新されないまま処理が完了します。
+一方 `run:10_refresh_csv_ranges` は、`run:01` が生成する `ja.json`、`run:02` が生成する `{市区町村}.json`、`run:03` と `run:04` が生成する `.txt` ファイルをすべて参照します。`.txt` ファイルが無い市区町村にも、`meta`(`updated`・`built`・`source`)は書かれます(CSV レンジだけが付きません)。スキップされるのは、`lgCodes` の対象外の市区町村と、`run:02` の JSON が無い市区町村だけです。そのため、`run:03` と `run:04` を実行していないと、CSV レンジが付かないまま処理が完了します。次の場合はエラーになります。
+
+* `run:01` の実行後にマニフェストが変わった場合(`run:01` からやり直してください)
+* `.txt` ファイルはあるのに、その zip がマニフェストにない場合(前のビルドの `.txt` が残っているときは削除してください)
+
+`run:01` をやり直すと、新しいビルドになります(`updated` が変わります)。そのあとは `run:02` 〜 `run:04` もやり直してから `run:10_refresh_csv_ranges` を実行してください。`run:10` が照合するのは `ja.json` とマニフェストだけで、`{市区町村}.json` と `.txt` がどのビルドで作られたかは確かめません。`run:02` 〜 `run:04` をやり直さないと、前のビルドのデータに今回の `meta` が書かれます。`run:00_download_latest` をやり直した場合も、`run:01` からやり直してください。
+
+`run:03` と `run:04` は、今回出力しなかった市区町村の `.txt` を消しません。元データからある市区町村の住居表示や地番の行がなくなっても、前のビルドの `.txt` が残り、`run:10` はその CSV レンジに今回の `meta` を付けます。前のビルドの残りを確実に避けるには、`out/api` を消してから `run:01` からやり直してください。
 
 ### APIビルド設定
 
@@ -126,7 +155,8 @@ $ npm run run:99_create_stats # 統計情報を作成
     │   │   ├── {市区町村名}-地番.txt
     │   │   └── {市区町村名}.json     # 町字一覧
     │   └── {都道府県名}.json         # 市区町村一覧
-    └── ja.json                     # 都道府県と市区町村の一覧
+    ├── ja.json                     # 都道府県と市区町村の一覧
+    └── sources.json                # ビルドに使った zip の一覧
 ```
 
 各ファイルの詳細な仕様は、 `src/data.ts` の型定義を参照してください。

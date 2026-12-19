@@ -5,10 +5,19 @@ import fs from 'node:fs/promises';
 import main from './01_make_prefecture_city.js';
 import { PrefectureApi } from '../data.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
+import path from 'node:path';
+import { computeSourceVersion } from '../lib/source_version.js';
+import type { Manifest } from '../lib/manifest.js';
+import type { Meta, SourcesApi } from '../data.js';
+
+const readJson = async (file: string) => JSON.parse(await fs.readFile(file, 'utf-8')) as { meta: Meta };
 
 await test.describe('with Hokkaido filter', async () => {
-  test.before(() => {
-    setupFixtureCache('processes_01_make_prefecture_city');
+  let fixtureManifest: Manifest;
+
+  test.before(async () => {
+    const cacheDir = setupFixtureCache('processes_01_make_prefecture_city');
+    fixtureManifest = JSON.parse(await fs.readFile(path.join(cacheDir, 'manifest.json'), 'utf-8')) as Manifest;
     process.env.SETTINGS_JSON = JSON.stringify({ lgCodes: ['^01'] });
   });
 
@@ -30,5 +39,21 @@ await test.describe('with Hokkaido filter', async () => {
     assert.equal(cities.length, 194);
     assert.equal(cities[0].city, '札幌市');
   });
-});
 
+  await test('ja.json、都道府県 JSON、sources.json の meta が同じになる', async () => {
+    const ja = await readJson('./out/api_hokkaido/ja.json') as unknown as PrefectureApi;
+    assert.deepEqual((await readJson('./out/api_hokkaido/ja/北海道.json')).meta, ja.meta);
+    assert.deepEqual((await readJson('./out/api_hokkaido/sources.json')).meta, ja.meta);
+    assert.equal(ja.meta.built, new Date(ja.meta.updated * 1000).toISOString());
+    assert.deepEqual(ja.meta.source, computeSourceVersion(fixtureManifest.files));
+  });
+
+  await test('sources.json の data がマニフェストの files と一致する', async () => {
+    const sources = await readJson('./out/api_hokkaido/sources.json') as unknown as SourcesApi;
+    const expected = [...fixtureManifest.files]
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+      .map(({ path, title, last_modified }) => ({ path, title, last_modified }));
+    assert.deepEqual(sources.data, expected);
+    assert.deepEqual(Object.keys(sources.data[0]), ['path', 'title', 'last_modified']);
+  });
+});

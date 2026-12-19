@@ -96,6 +96,9 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     await main(['', '', outDir]);
 
     const afterApi = JSON.parse(await fs.readFile(jsonPath, 'utf-8')) as MachiAzaApi;
+    // 11 は meta に触れない。書き戻しの前後で meta(ビルド時刻と元データの版)が保たれる
+    assert(beforeApi.meta.source, '補正前の meta.source が空(サニティチェック)');
+    assert.deepEqual(afterApi.meta, beforeApi.meta);
     const afterShimmeidai1 = afterApi.data.find((ma) => ma.machiaza_id === '0004001');
     assert(afterShimmeidai1);
     assert.strictEqual(afterShimmeidai1.rsdt, undefined, '既に正しい rsdt: undefined のまま、11_fix_rsdt_flags実行後も変化しないはず(誤ってtrue化されない)');
