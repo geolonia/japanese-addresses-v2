@@ -2,7 +2,9 @@ import assert from 'node:assert';
 import test from 'node:test';
 
 import fs from 'node:fs/promises';
-import main from './03_make_rsdt.js';
+import main, { processRsdtPref } from './03_make_rsdt.js';
+import { parseCSVForKey } from '../lib/abr_reader.js';
+import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
 import { getRangesFromCSV } from './10_refresh_csv_ranges.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
 
@@ -23,5 +25,15 @@ await test.describe('with filter for 131059 (東京都文京区)', async () => {
     const headers = await getRangesFromCSV('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt');
     assert(typeof headers !== 'undefined');
     assert.equal(headers[0].name, '白山一丁目');
+  });
+
+  await test('processRsdtPref writes the same file as main for one prefecture', async () => {
+    await fs.rm('./out/api_tokyo_bunkyo_pref', { recursive: true, force: true });
+    const machiAzaRows = (await parseCSVForKey<MachiAzaData>('town_all')).filter((ma) => ma.pref === '東京都');
+    await processRsdtPref({ prefCode: '13', outDir: './out/api_tokyo_bunkyo_pref', machiAzaRows });
+
+    const expected = await fs.readFile('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt');
+    const actual = await fs.readFile('./out/api_tokyo_bunkyo_pref/ja/東京都/文京区-住居表示.txt');
+    assert(actual.equals(expected));
   });
 });
