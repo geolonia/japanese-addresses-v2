@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { parse as csvParse } from 'csv-parse';
 import { unzipAndExtractZipBuffer } from './zip_tools.js';
 import { cachedFilePath } from './abr_cache.js';
 import { findManifestFile, loadManifest } from './manifest.js';
@@ -14,23 +13,65 @@ export async function* combineCSVParserIterators<T>(...iterators: CSVParserItera
   }
 }
 
-// zip の中の CSV を読み、1 行目を見出しにしたオブジェクトを 1 行ずつ返す。
-// ABR の CSV は引用符を使わない前提なので quote: false で読む(引用符を含む値は、引用符ごとそのまま値になる)。
-export async function* extractCSVRecords<T>(zip: Buffer): CSVParserIterator<T> {
-  for await (const entry of unzipAndExtractZipBuffer(zip)) {
-    const csvParser = csvParse(entry, { quote: false });
-    let header: string[] | undefined = undefined;
-    for await (const r of csvParser) {
-      const record = r as string[];
-      if (typeof header === 'undefined') {
-        header = record;
-        continue;
-      }
-      yield record.reduce<Record<string, string>>((acc, value, index) => {
-        acc[header![index]] = value;
-        return acc;
-      }, {}) as T;
+const CR = 0x0d;
+const LF = 0x0a;
+
+// 最初に現れる改行で、その CSV の改行を決める(csv-parse の自動判定と同じ)。
+function detectLineDelimiter(buf: Buffer): Buffer {
+  for (let i = 0; i < buf.length; i++) {
+    if (buf[i] === LF) { return Buffer.from('\n'); }
+    if (buf[i] === CR) { return Buffer.from(buf[i + 1] === LF ? '\r\n' : '\r'); }
+  }
+  return Buffer.from('\n');
+}
+
+// CSV のバッファを行に分ける。展開後に数百 MB になる CSV もあり、全体を 1 つの文字列にすると
+// V8 の文字列長の上限を超えるため、行ごとにデコードする。末尾の改行の後に空行は作らない。
+export function* splitCSVLines(buf: Buffer): Generator<string> {
+  const delimiter = detectLineDelimiter(buf);
+  let pos = 0;
+  while (pos < buf.length) {
+    let end = buf.indexOf(delimiter, pos);
+    if (end === -1) { end = buf.length; }
+    yield buf.toString('utf8', pos, end);
+    pos = end + delimiter.length;
+  }
+}
+
+// CSV 1 つ分のバッファを読み、1 行目を見出しにしたオブジェクトを 1 行ずつ返す。
+// ABR の CSV は引用符を使わない前提なので、引用符は解釈せず `,` で分ける(引用符を含む値は、引用符ごとそのまま値になる)。
+// 列数が見出しと違う行(空行を含む)は例外にする。以前の csv-parse(quote: false)と同じ振る舞い。
+// columns を渡すと、その列だけを見出しの順で持つオブジェクトを返す。
+export function* recordsFromCSVBuffer<T>(csv: Buffer, columns?: readonly string[]): Generator<T> {
+  let header: string[] | undefined = undefined;
+  let picked: { name: string, index: number }[] = [];
+  let lineNo = 0;
+  for (const line of splitCSVLines(csv)) {
+    lineNo++;
+    const fields = line.split(',');
+    if (typeof header === 'undefined') {
+      header = fields;
+      const wanted = columns ? new Set(columns) : undefined;
+      picked = header
+        .map((name, index) => ({ name, index }))
+        .filter(({ name }) => !wanted || wanted.has(name));
+      continue;
     }
+    if (fields.length !== header.length) {
+      throw new Error(`Invalid Record Length: expect ${header.length}, got ${fields.length} on line ${lineNo}`);
+    }
+    const record: Record<string, string> = {};
+    for (const { name, index } of picked) {
+      record[name] = fields[index];
+    }
+    yield record as T;
+  }
+}
+
+// zip の中の CSV を読み、1 行目を見出しにしたオブジェクトを 1 行ずつ返す。
+export async function* extractCSVRecords<T>(zip: Buffer, columns?: readonly string[]): CSVParserIterator<T> {
+  for await (const entry of unzipAndExtractZipBuffer(zip)) {
+    yield* recordsFromCSVBuffer<T>(entry, columns);
   }
 }
 
@@ -40,7 +81,7 @@ function describeArea(key: AbrSourceKey, area: AbrArea): string {
 
 // マニフェストを通してキャッシュの zip を読み、lgCodes に合う行だけを返す。
 // ネットワークは使わない。
-export async function* streamCSVForKey<T = Record<string, string>>(key: AbrSourceKey, area: AbrArea = {}): CSVParserIterator<T> {
+export async function* streamCSVForKey<T = Record<string, string>>(key: AbrSourceKey, area: AbrArea = {}, columns?: readonly string[]): CSVParserIterator<T> {
   const manifest = await loadManifest();
   const file = findManifestFile(manifest, key, area);
   if (!file) {
@@ -57,7 +98,7 @@ export async function* streamCSVForKey<T = Record<string, string>>(key: AbrSourc
     throw err;
   }
   const settings = await loadSettings();
-  for await (const record of extractCSVRecords<T>(zip)) {
+  for await (const record of extractCSVRecords<T>(zip, columns)) {
     const lgCode = (record as { lg_code: string }).lg_code;
     if (!lgCodeMatch(settings, lgCode)) { continue; }
     yield record;
