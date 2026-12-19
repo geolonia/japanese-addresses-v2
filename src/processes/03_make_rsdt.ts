@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { combineCSVParserIterators, CSVParserIterator, parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
+import { parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
 import { mergeRsdtdspRsdtData, RSDT_POS_COLUMNS, RsdtdspRsdtData, RsdtdspRsdtPosColumns } from '../lib/abr_data/rsdtdsp_rsdt.js';
 import { machiAzaName, RsdtApi, SingleRsdt } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
@@ -152,31 +152,22 @@ async function outputRsdtData(outDir: string, outFilename: string, apiData: Rsdt
   console.log(`${outFilename}-住居表示: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の住居表示を出力した`);
 }
 
-async function main(argv: string[]) {
-  const outDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
-  fs.mkdirSync(outDir, { recursive: true });
+export type RsdtPrefTask = {
+  prefCode: string;
+  outDir: string;
+  /** その都道府県の town_all の行だけ */
+  machiAzaRows: MachiAzaData[];
+};
 
-  const machiAzaData = await parseCSVForKey<MachiAzaData>('town_all'); // 市区町村 & 町字
-  const machiAzaDataByCode = new Map(machiAzaData.map((city) => [
+// 都道府県 1 つ分の住居表示を、市区町村ごとの -住居表示.txt に書き出す
+export async function processRsdtPref({ prefCode, outDir, machiAzaRows }: RsdtPrefTask): Promise<void> {
+  const machiAzaDataByCode = new Map(machiAzaRows.map((city) => [
     `${city.lg_code}|${city.machiaza_id}`,
     city
   ]));
 
-  const hasFilter = (await loadSettings()).lgCodes.length > 0;
-
-  // machiAzaData が既にフィルターされているので、そこからユニークな都道府県のみ抽出し、そのストリームのみ読み込むようにする
-  const prefs = hasFilter ? new Set(machiAzaData.map((ma) => ma.pref)) : new Set(Object.keys(prefectureNameCodes));
-
-  const mainStreams: CSVParserIterator<RsdtdspRsdtData>[] = [];
-  const posStreams: CSVParserIterator<RsdtdspRsdtPosColumns>[] = [];
-  for (const pref of prefs) {
-    const prefCode = prefectureNameCodes[pref];
-    mainStreams.push(streamCSVForKey<RsdtdspRsdtData>('rsdt', { prefCode }));
-    posStreams.push(streamCSVForKey<RsdtdspRsdtPosColumns>('rsdt_pos', { prefCode }, RSDT_POS_COLUMNS));
-  }
-  const mainStream: CSVParserIterator<RsdtdspRsdtData> = combineCSVParserIterators(...mainStreams);
-  const posStream: CSVParserIterator<RsdtdspRsdtPosColumns> = combineCSVParserIterators(...posStreams);
-
+  const mainStream = streamCSVForKey<RsdtdspRsdtData>('rsdt', { prefCode });
+  const posStream = streamCSVForKey<RsdtdspRsdtPosColumns>('rsdt_pos', { prefCode }, RSDT_POS_COLUMNS);
   const rawData = mergeRsdtdspRsdtData(mainStream, posStream);
 
   let lastOutPath: string | undefined = undefined;
@@ -226,6 +217,35 @@ async function main(argv: string[]) {
   }
   if (lastOutPath) {
     await outputRsdtData(outDir, lastOutPath, apiData);
+  }
+}
+
+async function main(argv: string[]) {
+  const outDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const machiAzaData = await parseCSVForKey<MachiAzaData>('town_all'); // 市区町村 & 町字
+  const machiAzaRowsByPref = new Map<string, MachiAzaData[]>();
+  for (const ma of machiAzaData) {
+    const rows = machiAzaRowsByPref.get(ma.pref);
+    if (rows) {
+      rows.push(ma);
+    } else {
+      machiAzaRowsByPref.set(ma.pref, [ma]);
+    }
+  }
+
+  const hasFilter = (await loadSettings()).lgCodes.length > 0;
+
+  // machiAzaData が既にフィルターされているので、そこからユニークな都道府県のみ抽出し、そのストリームのみ読み込むようにする
+  const prefs = hasFilter ? new Set(machiAzaData.map((ma) => ma.pref)) : new Set(Object.keys(prefectureNameCodes));
+
+  for (const pref of prefs) {
+    await processRsdtPref({
+      prefCode: prefectureNameCodes[pref],
+      outDir,
+      machiAzaRows: machiAzaRowsByPref.get(pref) ?? [],
+    });
   }
 }
 

@@ -7,12 +7,6 @@ import type { AbrArea, AbrSourceKey } from './abr_sources.js';
 
 export type CSVParserIterator<T> = AsyncIterableIterator<T>;
 
-export async function* combineCSVParserIterators<T>(...iterators: CSVParserIterator<T>[]): CSVParserIterator<T> {
-  for (const i of iterators) {
-    yield* i;
-  }
-}
-
 const CR = 0x0d;
 const LF = 0x0a;
 
