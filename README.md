@@ -141,6 +141,16 @@ $ npm run run:99_create_stats # 統計情報を作成
 }
 ```
 
+### 並列実行(ワーカー数)
+
+`run:02`、`run:03`、`run:10`、`run:11`、`run:99` は都道府県ごとに、`run:04` は市区町村ごとに、複数のワーカー(worker_threads)で並列に処理します。ワーカー数の既定値は「CPU のコア数 − 1」(最小 1)です。環境変数 `ABR_WORKERS` で変えられます。
+
+```shell
+$ ABR_WORKERS=4 npm run run:all
+```
+
+10 コア・メモリ 16GB の Mac で全国を処理したとき(ワーカー数 9)、最大のメモリ使用量は `run:04` で約 7.5GB、`run:03` で約 3.8GB でした。メモリが足りない環境では `ABR_WORKERS` を減らしてください。
+
 ### アーカイブファイル作成
 
 `deploy/01a_create_archive.sh` を参照してください
