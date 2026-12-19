@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { getHubItemsByQuery, combineCSVParserIterators, CSVParserIterator, findResultByTypeAndArea, getAndParseCSVDataForId, getAndStreamCSVDataForId } from '../lib/hub.js';
+import { combineCSVParserIterators, CSVParserIterator, parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
 import { mergeRsdtdspRsdtData, RsdtdspRsdtData, RsdtdspRsdtPosData } from '../lib/abr_data/rsdtdsp_rsdt.js';
 import { machiAzaName, RsdtApi, SingleRsdt } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
@@ -156,12 +156,7 @@ async function main(argv: string[]) {
   const outDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
   fs.mkdirSync(outDir, { recursive: true });
 
-  const machiAzaResults = await getHubItemsByQuery('町字マスター', '全国レベル');
-  const machiAzaResult = findResultByTypeAndArea(machiAzaResults.features, '町字マスター', '全国');
-  if (!machiAzaResult) {
-    throw new Error(`「全国 町字マスター」データセットが見つかりませんでした`);
-  }
-  const machiAzaData = await getAndParseCSVDataForId<MachiAzaData>(machiAzaResult.properties.id); // 市区町村 & 町字
+  const machiAzaData = await parseCSVForKey<MachiAzaData>('town_all'); // 市区町村 & 町字
   const machiAzaDataByCode = new Map(machiAzaData.map((city) => [
     `${city.lg_code}|${city.machiaza_id}`,
     city
@@ -175,18 +170,9 @@ async function main(argv: string[]) {
   const mainStreams: CSVParserIterator<RsdtdspRsdtData>[] = [];
   const posStreams: CSVParserIterator<RsdtdspRsdtPosData>[] = [];
   for (const pref of prefs) {
-    const mainResults = await getHubItemsByQuery('住居表示-住居マスター', '都道府県レベル', pref);
-    const main = findResultByTypeAndArea(mainResults.features, '住居表示-住居マスター', pref);
-    if (!main) {
-      throw new Error(`「${pref} 住居表示-住居マスター」データセットが見つかりませんでした`);
-    }
-    mainStreams.push(getAndStreamCSVDataForId<RsdtdspRsdtData>(main.properties.id));
-
-    const pos = findResultByTypeAndArea(mainResults.features, '住居表示-住居マスター位置参照拡張', pref);
-    if (!pos) {
-      throw new Error(`「${pref} 住居表示-住居マスター位置参照拡張」データセットが見つかりませんでした`);
-    }
-    posStreams.push(getAndStreamCSVDataForId<RsdtdspRsdtPosData>(pos.properties.id));
+    const prefCode = prefectureNameCodes[pref];
+    mainStreams.push(streamCSVForKey<RsdtdspRsdtData>('rsdt', { prefCode }));
+    posStreams.push(streamCSVForKey<RsdtdspRsdtPosData>('rsdt_pos', { prefCode }));
   }
   const mainStream: CSVParserIterator<RsdtdspRsdtData> = combineCSVParserIterators(...mainStreams);
   const posStream: CSVParserIterator<RsdtdspRsdtPosData> = combineCSVParserIterators(...posStreams);

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { getHubItemsByQuery, findResultByTypeAndArea, getAndStreamCSVDataForId } from '../lib/hub.js';
+import { streamCSVForKey } from '../lib/abr_reader.js';
 import { MachiAzaApi, SingleMachiAza } from '../data.js';
 import { MachiAzaData, MachiAzaPosData } from '../lib/abr_data/machi_aza.js';
 import { mergeDataLeftJoin } from '../lib/abr_data/index.js';
@@ -54,23 +54,14 @@ async function main(argv: string[]) {
     if (!lgCodeMatch(settings, `${prefCode}000`)) {
       continue;
     }
-    const machiAzaResults = await getHubItemsByQuery('町字マスター', '都道府県レベル', prefName);
-    const machiAzaResult = findResultByTypeAndArea(machiAzaResults.features, '町字マスター', prefName);
-    if (!machiAzaResult) {
-      throw new Error(`「${prefName} 町字マスター」データセットが見つかりませんでした`);
-    }
-    const machiAzaPosResult = findResultByTypeAndArea(machiAzaResults.features, '町字マスター位置参照拡張', prefName);
-    if (!machiAzaPosResult) {
-      throw new Error(`「${prefName} 町字マスター位置参照拡張」データセットが見つかりませんでした`);
-    }
     const mainStream = dedupeAdjacentByKey(
-      getAndStreamCSVDataForId<MachiAzaData>(machiAzaResult.properties.id),
+      streamCSVForKey<MachiAzaData>('town', { prefCode }),
       ['lg_code', 'machiaza_id'],
       mergeMachiAzaMainRow,
       'main',
     );
     const posStream = dedupeAdjacentByKey(
-      getAndStreamCSVDataForId<MachiAzaPosData>(machiAzaPosResult.properties.id),
+      streamCSVForKey<MachiAzaPosData>('town_pos', { prefCode }),
       ['lg_code', 'machiaza_id'],
       mergeMachiAzaPosRow,
       'pos',
