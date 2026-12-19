@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parse as csvParse } from 'csv-parse';
 import cliProgress from 'cli-progress';
 
-import { cityName, MachiAzaApi, machiAzaName, PrefectureApi, prefectureName, SingleCity, SinglePrefecture } from '../data.js';
+import { cityName, MachiAzaApi, machiAzaName, PrefectureApi, prefectureName, SingleCity, SingleMachiAza, SinglePrefecture } from '../data.js';
 import { HeaderRow } from '../address_data.js';
 import { makeMeta, readBuildMeta } from '../lib/build_meta.js';
 import { loadManifest } from '../lib/manifest.js';
@@ -63,6 +63,18 @@ export async function getRangesFromCSV(path: string): Promise<undefined | Header
     }
     throw e;
   }
+}
+
+// 町字を名前で引く。同じ名前の町字が複数あれば最初のものを使う(以前の find と同じ)
+export function indexMachiAzaByName(data: SingleMachiAza[]): Map<string, SingleMachiAza> {
+  const index = new Map<string, SingleMachiAza>();
+  for (const ma of data) {
+    const name = machiAzaName(ma);
+    if (!index.has(name)) {
+      index.set(name, ma);
+    }
+  }
+  return index;
 }
 
 async function main(argv: string[]) {
@@ -130,15 +142,16 @@ async function main(argv: string[]) {
       for (const ma of maData.data) {
         ma.csv_ranges = undefined;
       }
+      const machiAzaByName = indexMachiAzaByName(maData.data);
       for (const headerRow of chibanHeader || []) {
-        const ma = maData.data.find((ma) => machiAzaName(ma) === headerRow.name);
+        const ma = machiAzaByName.get(headerRow.name);
         if (ma) {
           ma.csv_ranges = ma.csv_ranges || {};
           ma.csv_ranges['地番'] = { start: headerRow.offset, length: headerRow.length };
         }
       }
       for (const headerRow of rsdtHeader || []) {
-        const ma = maData.data.find((ma) => machiAzaName(ma) === headerRow.name);
+        const ma = machiAzaByName.get(headerRow.name);
         if (ma) {
           ma.csv_ranges = ma.csv_ranges || {};
           ma.csv_ranges['住居表示'] = { start: headerRow.offset, length: headerRow.length };
