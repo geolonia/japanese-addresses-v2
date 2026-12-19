@@ -26,7 +26,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
 例: [https://japanese-addresses-v2.geoloniamaps.com/api/ja.json](https://japanese-addresses-v2.geoloniamaps.com/api/ja.json)
 
 ```
-{ "meta": { "updated": 00000 }, "data": [
+{ "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
   {
 	"code": 10006,
 	"pref": "北海道",
@@ -50,6 +50,28 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
   ...
 ```
 
+`meta` の読み方:
+
+* `updated` はビルド開始時刻(Unix 時刻・秒)です。元データの版ではありません。`built` は同じ時刻を ISO 8601(UTC)で表したものです。
+* 元データ(ABR)の版は `source.last_modified`(使った zip の最も新しい更新日時)と `source.digest`(使った zip の一覧のハッシュ。sha256)で表します。
+* 日時は文字列ではなく、日時として比べてください(表記の形が変わっても比べられるように)。
+
+`ja.json` の `source` は、使った zip 全体の版です。市区町村ごとの JSON(町字エンドポイント)の `source` は、その市区町村の都道府県単位・市区町村単位の zip だけの版です。
+
+### 元データ一覧エンドポイント
+
+```
+https://japanese-addresses-v2.geoloniamaps.com/api/sources.json
+```
+
+`ja.json` のビルドに使った zip の一覧です。`meta` は `ja.json` と同じです。`path` の昇順に並びます。
+
+```
+{ "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
+  { "path": "…/mt_pref_all.csv.zip", "title": "…", "last_modified": "…" },
+  ...
+```
+
 ### 町字エンドポイント
 
 ```
@@ -61,7 +83,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja/<都道府県名>/<市区�
 例: [https://japanese-addresses-v2.geoloniamaps.com/api/ja/%E6%9D%B1%E4%BA%AC%E9%83%BD/%E6%96%B0%E5%AE%BF%E5%8C%BA.json](https://japanese-addresses-v2.geoloniamaps.com/api/ja/%E6%9D%B1%E4%BA%AC%E9%83%BD/%E6%96%B0%E5%AE%BF%E5%8C%BA.json)
 
 ```
-{ "meta": { "updated": 00000 }, "data": [
+{ "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
   ...
   // 地番情報なしの住居表示未実施大字「新宿区北町」
   {"machiaza_id":"0001000","oaza_cho":"北町","point":[139.735037,35.69995]},
