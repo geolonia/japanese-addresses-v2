@@ -12,7 +12,7 @@ await test('zip の CSV を、1 行目を見出しにしたオブジェクトと
   const records = await Array.fromAsync(extractCSVRecords<Record<string, string>>(fs.readFileSync(FIXTURE)));
   assert.deepEqual(records, [
     { lg_code: '131016', name: '千代田区' },
-    // quote: false なので、引用符はそのまま値に残る(hub.ts の downloadAndExtract と同じ)
+    // quote: false なので、引用符はそのまま値に残る
     { lg_code: '131059', name: '"文京区"' },
   ]);
 });

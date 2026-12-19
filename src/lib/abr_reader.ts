@@ -15,7 +15,7 @@ export async function* combineCSVParserIterators<T>(...iterators: CSVParserItera
 }
 
 // zip の中の CSV を読み、1 行目を見出しにしたオブジェクトを 1 行ずつ返す。
-// ABR の CSV は引用符を使わない前提なので quote: false で読む(hub.ts の downloadAndExtract と同じ)。
+// ABR の CSV は引用符を使わない前提なので quote: false で読む(引用符を含む値は、引用符ごとそのまま値になる)。
 export async function* extractCSVRecords<T>(zip: Buffer): CSVParserIterator<T> {
   for await (const entry of unzipAndExtractZipBuffer(zip)) {
     const csvParser = csvParse(entry, { quote: false });

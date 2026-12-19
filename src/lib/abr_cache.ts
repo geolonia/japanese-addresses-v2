@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fetchWithRetry } from './fetch_with_retry.js';
 
-// hub.ts / fetch_tools.ts と同じ既定値(リポジトリ直下の cache/)
+// 既定値はリポジトリ直下の cache/。環境変数 CACHE_DIR で変えられる
 export function getCacheDir(): string {
   return process.env.CACHE_DIR || path.join(import.meta.dirname, '..', '..', 'cache');
 }

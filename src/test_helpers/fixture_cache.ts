@@ -46,7 +46,7 @@ export function createTempCacheDir(name: string): string {
 }
 
 // ABRデータ配信CDN(data.address-br.digital.go.jp)は日本国外をブロックするため
-// CIから実ネットワークでは取得できない。fetch_tools.ts/hub.ts のファイルキャッシュに
+// CIから実ネットワークでは取得できない。キャッシュ(`files/<URL のパス>` と `manifest.json`)に
 // テスト用 fixture を事前配置することで、テストをオフラインで実行可能にする。
 //
 // テスト毎に独立した一時 CACHE_DIR を割り当て、並列実行されたテスト間で
