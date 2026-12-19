@@ -6,6 +6,10 @@ import cliProgress from 'cli-progress';
 
 import { cityName, MachiAzaApi, machiAzaName, PrefectureApi, prefectureName, SingleCity, SinglePrefecture } from '../data.js';
 import { HeaderRow } from '../address_data.js';
+import { makeMeta, readBuildMeta } from '../lib/build_meta.js';
+import { loadManifest } from '../lib/manifest.js';
+import { lgCodeMatch, loadSettings } from '../lib/settings.js';
+import { computeSourceVersion, selectCitySourceFiles } from '../lib/source_version.js';
 
 function readUntilHeaderEnd(path: string): Promise<Buffer> {
   const HEADER_END = Buffer.from('=END=\n', 'utf8');
@@ -64,6 +68,10 @@ export async function getRangesFromCSV(path: string): Promise<undefined | Header
 async function main(argv: string[]) {
   const apiDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
   const jaFile = path.join(apiDir, 'ja.json');
+  const settings = await loadSettings();
+  const manifest = await loadManifest();
+  // 01 が書いた時刻を読む(マニフェストが 01 のときと違えばここで失敗する)
+  const buildMeta = await readBuildMeta(apiDir, manifest);
   const api = JSON.parse(fs.readFileSync(jaFile, 'utf-8')) as PrefectureApi;
 
   const progress = new cliProgress.SingleBar({
@@ -86,6 +94,12 @@ async function main(argv: string[]) {
   progress.start(flatCities.length, 0);
   try {
     for (const [pref, city] of flatCities) {
+      const lgCode = city.code.toString().padStart(6, '0');
+      // 絞り込みの対象外の市区町村は何も読まず、JSON も触らない
+      if (!lgCodeMatch(settings, lgCode)) {
+        progress.increment();
+        continue;
+      }
       const cityPrefix = path.join(apiDir, 'ja', prefectureName(pref), cityName(city));
       const [
         chibanHeader,
@@ -95,12 +109,23 @@ async function main(argv: string[]) {
         getRangesFromCSV(`${cityPrefix}-住居表示.txt`),
       ]);
 
-      if (!chibanHeader && !rsdtHeader) {
-        progress.increment();
-        continue;
+      let maData: MachiAzaApi;
+      try {
+        maData = JSON.parse(await fs.promises.readFile(`${cityPrefix}.json`, 'utf8')) as MachiAzaApi;
+      } catch (err) {
+        // 02 が出力していない市区町村は飛ばす
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+          progress.increment();
+          continue;
+        }
+        throw err;
       }
-
-      const maData = JSON.parse(await fs.promises.readFile(`${cityPrefix}.json`, 'utf8')) as MachiAzaApi;
+      // 市区町村の元データの版。.txt があるものだけ対象に含める
+      const sourceFiles = selectCitySourceFiles(manifest.files, lgCode, {
+        hasRsdt: rsdtHeader !== undefined,
+        hasChiban: chibanHeader !== undefined,
+      });
+      maData.meta = makeMeta(buildMeta, computeSourceVersion(sourceFiles));
       // CSVレンジを一旦全クリア
       for (const ma of maData.data) {
         ma.csv_ranges = undefined;
