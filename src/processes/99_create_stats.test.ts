@@ -55,6 +55,14 @@ await test.describe('with filter for 302015 (和歌山県和歌山市)', async (
       await step(['', '', OUT]);
     }
     const stats = await fs.readFile(`${OUT}/stats.json`, 'utf8');
+    // 2 ワーカーでも同じ stats.json になる
+    process.env.ABR_WORKERS = '2';
+    try {
+      await main(['', '', OUT]);
+    } finally {
+      delete process.env.ABR_WORKERS;
+    }
+    assert.strictEqual(await fs.readFile(`${OUT}/stats.json`, 'utf8'), stats);
     assert.strictEqual(stats, JSON.stringify({
       prefCount: 1,
       lgCount: 1,
