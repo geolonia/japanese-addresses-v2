@@ -1,7 +1,20 @@
 import os from 'node:os';
 import { Piscina } from 'piscina';
 
-// ワーカー数(同時実行数の上限)を決める。既定は CPU 数 - 1(最小 1)。
+const BYTES_PER_WORKER = 1.5 * 1024 ** 3;
+
+// ワーカー数の既定値。CPU 数 - 1 を、メモリ 1.5GB あたり 1 ワーカーで抑える(最小 1)。
+// 全国の 04 は 9 ワーカーで約 7.5GB(1 ワーカーあたり約 0.8GB)を使ったため、余裕を見た値
+export function defaultWorkerCount(cpus: number, totalMemBytes: number): number {
+  return Math.max(1, Math.min(cpus - 1, Math.floor(totalMemBytes / BYTES_PER_WORKER)));
+}
+
+// 起動するスレッド数。タスクより多くは起こさない(1 都道府県だけの変換で 9 スレッドを起こさない)
+export function poolSize(workers: number, taskCount: number): number {
+  return Math.max(1, Math.min(workers, taskCount));
+}
+
+// ワーカー数(同時実行数の上限)を決める。既定は defaultWorkerCount。指定された値はメモリでは抑えない。
 // 不正値をそのまま使うと runWithConcurrency の `executing.size >= concurrency` が常に false になり、
 // 上限が消えて全タスクが一斉に走る。0 や負値は逆に毎回待機して直列化する。
 // parseInt は末尾の不正文字を切り捨てるため ('1000workers' → 1000、'1.5' → 1)、
@@ -9,7 +22,7 @@ import { Piscina } from 'piscina';
 // 桁数が多すぎる入力は Number が Infinity を返し (`'9'.repeat(400)` など)、
 // `Infinity > 0` は真なので上限消滅と同じ結果になる。isSafeInteger で弾く。
 export function resolveWorkerCount(raw: string | undefined): number {
-  const fallback = Math.max(1, os.availableParallelism() - 1);
+  const fallback = defaultWorkerCount(os.availableParallelism(), os.totalmem());
   const trimmed = raw?.trim() ?? '';
   if (!/^\d+$/.test(trimmed)) {
     return fallback;
@@ -71,7 +84,7 @@ export async function runInWorkerPool<T, R>(
   tasks: readonly T[],
   opts: WorkerPoolOptions<R> = {},
 ): Promise<R[]> {
-  const workers = opts.workers ?? resolveWorkerCount(process.env.ABR_WORKERS);
+  const workers = poolSize(opts.workers ?? resolveWorkerCount(process.env.ABR_WORKERS), tasks.length);
   const pool = new Piscina<T, R>({
     filename: workerUrl.href,
     minThreads: workers,

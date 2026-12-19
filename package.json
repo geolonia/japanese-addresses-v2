@@ -63,6 +63,7 @@
     "http-server": "^14.1.1",
     "iconv-lite": "^0.6.3",
     "lru-cache": "^11.0.2",
+    "piscina": "^5.4.0",
     "proj4": "^2.12.1",
     "shx": "^0.3.4",
     "ts-proto": "^2.6.1",
@@ -71,8 +72,5 @@
     "typescript-eslint": "^8.19.1",
     "undici": "^7.2.1",
     "unzipper": "^0.12.3"
-  },
-  "dependencies": {
-    "piscina": "^5.4.0"
   }
 }
