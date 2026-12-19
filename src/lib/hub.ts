@@ -1,11 +1,10 @@
 import path from 'node:path';
 import fs from 'node:fs';
 
-import { parse as csvParse } from 'csv-parse';
 
 import GeoJSON from 'geojson';
 import { fetchWithRetry } from './fetch_with_retry.js';
-import { unzipAndExtractZipBuffer } from './zip_tools.js';
+import { combineCSVParserIterators, extractCSVRecords, type CSVParserIterator } from './abr_reader.js';
 import { getDownloadStream } from './fetch_tools.js';
 import { lgCodeMatch, loadSettings } from './settings.js';
 import { PrefectureName } from './prefecture_name_codes.js';
@@ -397,33 +396,10 @@ export function getUrlForCSVResource(res: HubSearchResult): string | undefined {
   return res.properties.url;
 }
 
-export type CSVParserIterator<T> = AsyncIterableIterator<T>;
-
-export async function *combineCSVParserIterators<T>(...iterators: CSVParserIterator<T>[]): CSVParserIterator<T> {
-  for (const i of iterators) {
-    yield* i;
-  }
-}
+export { combineCSVParserIterators, type CSVParserIterator };
 
 export async function *downloadAndExtract<T>(url: string): CSVParserIterator<T> {
-  const bodyStream = await getDownloadStream(url);
-  const fileEntries = unzipAndExtractZipBuffer(bodyStream);
-  for await (const entry of fileEntries) {
-    const csvParser = csvParse(entry, { quote: false });
-    let header: string[] | undefined = undefined;
-    for await (const r of csvParser) {
-      const record = r as string[];
-      // save header
-      if (typeof header === 'undefined') {
-        header = record;
-        continue;
-      }
-      yield record.reduce<Record<string, string>>((acc, value, index) => {
-        acc[header![index]] = value;
-        return acc;
-      }, {}) as T;
-    }
-  }
+  yield* extractCSVRecords<T>(await getDownloadStream(url));
 }
 
 export async function *getAndStreamCSVDataForId<T = Record<string, string>>(id: string): CSVParserIterator<T> {
