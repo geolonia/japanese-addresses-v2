@@ -6,6 +6,7 @@ curl  --request POST \
       --header "Authorization: Bearer ${CLOUDFLARE_TOKEN}" \
       --data '{
         "files": [
-          "https://japanese-addresses-v2.geoloniamaps.com/api/ja.json"
+          "https://japanese-addresses-v2.geoloniamaps.com/api/ja.json",
+          "https://japanese-addresses-v2.geoloniamaps.com/api/sources.json"
         ]
       }'
