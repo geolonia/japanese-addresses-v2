@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { orderTasksBySize, resolveWorkerCount, runInWorkerPool, runWithConcurrency } from './worker_pool.js';
+import { defaultWorkerCount, orderTasksBySize, poolSize, resolveWorkerCount, runInWorkerPool, runWithConcurrency } from './worker_pool.js';
 import type { EchoResult, EchoTask } from './worker_pool_echo.test_worker.js';
 
-const DEFAULT = Math.max(1, os.availableParallelism() - 1);
+const DEFAULT = defaultWorkerCount(os.availableParallelism(), os.totalmem());
 const ECHO = new URL('./worker_pool_echo.test_worker.ts', import.meta.url);
 
 // ABR_WORKERS はワーカー数(同時実行数の上限)になる。不正値がそのまま使われると
@@ -219,5 +219,37 @@ await test.describe('orderTasksBySize', async () => {
     const sizes: Record<string, number> = { a: 1, b: 5, c: 3, d: 5, e: 0 };
     assert.deepStrictEqual(orderTasksBySize(tasks, (t) => sizes[t]), ['b', 'd', 'c', 'a', 'e']);
     assert.deepStrictEqual(tasks, ['a', 'b', 'c', 'd', 'e']);
+  });
+});
+
+const GiB = 1024 ** 3;
+
+await test.describe('defaultWorkerCount', async () => {
+  await test('it uses CPU count - 1 when there is enough memory', () => {
+    assert.strictEqual(defaultWorkerCount(10, 16 * GiB), 9);
+  });
+
+  // 全国の 04 は 9 ワーカーで約 7.5GB(1 ワーカーあたり約 0.8GB)。メモリ 1.5GB あたり 1 ワーカーに抑える
+  await test('it caps the count by memory, 1 worker per 1.5GB', () => {
+    assert.strictEqual(defaultWorkerCount(16, 16 * GiB), 10);
+    assert.strictEqual(defaultWorkerCount(64, 8 * GiB), 5);
+  });
+
+  await test('it never goes below 1', () => {
+    assert.strictEqual(defaultWorkerCount(1, 16 * GiB), 1);
+    assert.strictEqual(defaultWorkerCount(4, 1 * GiB), 1);
+  });
+});
+
+await test.describe('poolSize', async () => {
+  // 1 都道府県だけ変換するときに、使わないスレッドを起こさない
+  await test('it does not start more threads than tasks', () => {
+    assert.strictEqual(poolSize(9, 1), 1);
+    assert.strictEqual(poolSize(9, 47), 9);
+    assert.strictEqual(poolSize(9007199254740991, 3), 3);
+  });
+
+  await test('it is at least 1 even with no tasks', () => {
+    assert.strictEqual(poolSize(9, 0), 1);
   });
 });
