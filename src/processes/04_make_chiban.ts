@@ -12,7 +12,9 @@ import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
 import { rawToMachiAza } from './02_machi_aza.js';
 import { CHIBAN_COLUMNS, CHIBAN_POS_COLUMNS, ChibanColumns, ChibanPosColumns } from '../lib/abr_data/chiban.js';
 import { mergeDataLeftJoin } from '../lib/abr_data/index.js';
-import { resolveWorkerCount, runWithConcurrency } from '../lib/worker_pool.js';
+import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
+import { cachedFilePath } from '../lib/abr_cache.js';
+import { findManifestFile, loadManifest } from '../lib/manifest.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
 type ChibanApi = {
@@ -101,11 +103,37 @@ export function streamChibanRows(lgCode: string, hasPos: boolean) {
   return mergeDataLeftJoin(mainStream, posStream, ['lg_code', 'machiaza_id', 'prc_id'], 'last');
 }
 
-async function processCity(
-  ma: MachiAzaData,
-  machiAzaDataByCode: Map<string, MachiAzaData>,
-  outDir: string,
-): Promise<void> {
+export type ChibanCityTask = {
+  lgCode: string;
+  outDir: string;
+  /** その市区町村の town_all の行だけ(元の順) */
+  machiAzaRows: MachiAzaData[];
+};
+
+// town_all の行を lg_code ごとに分ける。市区町村の順も、市区町村の中の行の順も元のまま
+export function groupMachiAzaByLgCode(rows: MachiAzaData[]): Map<string, MachiAzaData[]> {
+  const groups = new Map<string, MachiAzaData[]>();
+  for (const ma of rows) {
+    const group = groups.get(ma.lg_code);
+    if (group) {
+      group.push(ma);
+    } else {
+      groups.set(ma.lg_code, [ma]);
+    }
+  }
+  return groups;
+}
+
+// 町字を (lg_code, machiaza_id) で引く。ABR の町字マスターには同じキーの行があり、後ろの行を使う
+export function indexMachiAzaByCode(rows: MachiAzaData[]): Map<string, MachiAzaData> {
+  return new Map(rows.map((ma) => [`${ma.lg_code}|${ma.machiaza_id}`, ma]));
+}
+
+// 市区町村 1 つ分の地番を -地番.txt に書き出す(ワーカーで動く)
+export async function processChibanCity(task: ChibanCityTask): Promise<void> {
+  const { outDir } = task;
+  const ma = task.machiAzaRows[0];
+  const machiAzaDataByCode = indexMachiAzaByCode(task.machiAzaRows);
   let area = `${ma.pref} ${ma.county}${ma.city}`;
   if (ma.ward !== '') {
     area += ma.ward;
@@ -173,19 +201,21 @@ async function main(argv: string[]) {
 
   console.log('事前準備: 町字データを取得中...');
   const machiAzaData = await parseCSVForKey<MachiAzaData>('town_all'); // 市区町村 & 町字
-  const machiAzaDataByCode = new Map(machiAzaData.map((ma) => [
-    `${ma.lg_code}|${ma.machiaza_id}`,
-    ma
-  ]));
-
-  // One representative entry per lg_code, in encounter order.
-  const seenLgCodes = new Set<string>();
-  const machiAzas: MachiAzaData[] = [];
-  for (const ma of machiAzaData) {
-    if (seenLgCodes.has(ma.lg_code)) continue;
-    seenLgCodes.add(ma.lg_code);
-    machiAzas.push(ma);
-  }
+  const tasks: ChibanCityTask[] = [...groupMachiAzaByLgCode(machiAzaData)].map(([lgCode, machiAzaRows]) => ({
+    lgCode, outDir, machiAzaRows,
+  }));
+  // 地番の zip の大きい市区町村から配る。zip が無い市区町村は 0 として最後に回す
+  const manifest = await loadManifest();
+  const zipSize = (task: ChibanCityTask) => {
+    const file = findManifestFile(manifest, 'parcel', { lgCode: task.lgCode });
+    if (!file) { return 0; }
+    try {
+      return fs.statSync(cachedFilePath(file.path)).size;
+    } catch {
+      return 0;
+    }
+  };
+  const orderedTasks = orderTasksBySize(tasks, zipSize);
   console.log('事前準備: 町字データを取得しました');
 
   const progress = new cliProgress.SingleBar({
@@ -197,13 +227,12 @@ async function main(argv: string[]) {
     // No-TTY output is required for CI/CD environments
     noTTYOutput: true,
   });
-  progress.start(machiAzas.length, 0);
+  progress.start(orderedTasks.length, 0);
   try {
-    await runWithConcurrency(
-      machiAzas,
-      resolveWorkerCount(process.env.ABR_WORKERS),
-      (ma) => processCity(ma, machiAzaDataByCode, outDir),
-      () => progress.increment(),
+    await runInWorkerPool<ChibanCityTask, void>(
+      new URL('./04_chiban_worker.ts', import.meta.url),
+      orderedTasks,
+      { onSettled: () => progress.increment() },
     );
   } finally {
     progress.stop();
