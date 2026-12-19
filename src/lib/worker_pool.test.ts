@@ -178,6 +178,19 @@ await test.describe('runInWorkerPool', async () => {
     }
   });
 
+  // ワーカーの中では import.meta.dirname が undefined になる。CACHE_DIR を指定しない
+  // 普段の実行(npm run run:02_make_machi_aza など)で、既定のキャッシュの場所を引けること
+  await test('workers resolve the default cache directory without CACHE_DIR', async () => {
+    const original = process.env.CACHE_DIR;
+    try {
+      delete process.env.CACHE_DIR;
+      const [result] = await runInWorkerPool<EchoTask, EchoResult>(ECHO, [{ value: 1 }], { workers: 1 });
+      assert.strictEqual(result.resolvedCacheDir, path.join(import.meta.dirname, '..', '..', 'cache'));
+    } finally {
+      if (original !== undefined) { process.env.CACHE_DIR = original; }
+    }
+  });
+
   // 失敗したら、実行中の別のタスクが書き終わるのを待ってから最初の例外を投げる
   await test('it waits for in-flight tasks before rejecting with the first error', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'worker-pool-'));

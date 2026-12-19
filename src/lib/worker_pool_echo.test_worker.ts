@@ -1,5 +1,6 @@
 // worker_pool.test.ts から使うテスト用のワーカー
 import fs from 'node:fs/promises';
+import { getCacheDir } from './abr_cache.js';
 
 export type EchoTask = {
   value: number;
@@ -13,6 +14,8 @@ export type EchoTask = {
 export type EchoResult = {
   value: number;
   cacheDir: string | undefined;
+  /** ワーカーの中で getCacheDir() が返した値 */
+  resolvedCacheDir: string;
 };
 
 export default async function echo(task: EchoTask): Promise<EchoResult> {
@@ -25,5 +28,5 @@ export default async function echo(task: EchoTask): Promise<EchoResult> {
   if (task.file) {
     await fs.writeFile(task.file, String(task.value));
   }
-  return { value: task.value, cacheDir: process.env.CACHE_DIR };
+  return { value: task.value, cacheDir: process.env.CACHE_DIR, resolvedCacheDir: getCacheDir() };
 }

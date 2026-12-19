@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { fileURLToPath } from 'node:url';
 import { fetchWithRetry } from './fetch_with_retry.js';
 
-// 既定値はリポジトリ直下の cache/。環境変数 CACHE_DIR で変えられる
+// 既定値はリポジトリ直下の cache/。環境変数 CACHE_DIR で変えられる。
+// worker_threads の中では import.meta.dirname が undefined になるため、import.meta.url から求める
 export function getCacheDir(): string {
-  return process.env.CACHE_DIR || path.join(import.meta.dirname, '..', '..', 'cache');
+  return process.env.CACHE_DIR || fileURLToPath(new URL('../../cache', import.meta.url));
 }
 
 // URL のパスをそのまま使った、キャッシュ内のファイルパス
