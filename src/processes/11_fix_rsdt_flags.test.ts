@@ -22,7 +22,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     delete process.env.SETTINGS_JSON;
   });
 
-  await test('it leaves an already-correct rsdt flag untouched and preserves real-data towns (神明台一丁目 / 双葉町一丁目)', async () => {
+  await test('it leaves an already-correct rsdt flag untouched and preserves real-data towns (神明台一丁目 / 双葉町一丁目)', async (t) => {
     const outDir = './out/api_hamura';
     await fs.rm(outDir, { recursive: true, force: true });
     await mainPrefCity(['', '', outDir]);
@@ -93,7 +93,17 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     forcedTarget.rsdt = true;
     await fs.writeFile(jsonPath, JSON.stringify(forcedApi));
 
-    await main(['', '', outDir]);
+    // 2 ワーカーで動かし、全国の件数はメインで合計して出す
+    const log = t.mock.method(console, 'log', () => {});
+    process.env.ABR_WORKERS = '2';
+    try {
+      await main(['', '', outDir]);
+    } finally {
+      delete process.env.ABR_WORKERS;
+      log.mock.restore();
+    }
+    const lines = log.mock.calls.map((c) => String(c.arguments[0]));
+    assert(lines.includes('全国: true化 0 件 / false化 1 件'), lines.join('\n'));
 
     const afterApi = JSON.parse(await fs.readFile(jsonPath, 'utf-8')) as MachiAzaApi;
     // 11 は meta に触れない。書き戻しの前後で meta(ビルド時刻と元データの版)が保たれる

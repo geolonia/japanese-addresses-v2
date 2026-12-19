@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { cityName, MachiAzaApi, PrefectureApi, prefectureName } from '../data.js';
+import { cityName, MachiAzaApi, PrefectureApi, prefectureName, SinglePrefecture } from '../data.js';
+import { runInWorkerPool } from '../lib/worker_pool.js';
 
 type Stats = {
   prefCount: number;
@@ -69,6 +70,68 @@ function countInRange(buf: Buffer | undefined, range?: { start: number, length: 
   return countRowsInRange(buf, range.start, range.length);
 }
 
+export type PrefStats = Omit<Stats, 'prefCount' | 'lgCount'>;
+
+export type StatsPrefTask = {
+  pref: SinglePrefecture;
+  dataDir: string;
+};
+
+// 都道府県 1 つ分の件数を数える(ワーカーで動く)
+export async function statsForPref({ pref, dataDir }: StatsPrefTask): Promise<PrefStats> {
+  const stats: PrefStats = {
+    machiAzaCount: 0,
+    machiAzaWithRsdtCount: 0,
+    machiAzaWithChibanCount: 0,
+    machiAzaWithChibanAndRsdtCount: 0,
+    rsdtCount: 0,
+    rsdtWithPosCount: 0,
+    chibanCount: 0,
+    chibanWithPosCount: 0,
+  };
+  for (const lg of pref.cities) {
+    const machiAzaPath = path.join(
+      dataDir, 'ja', prefectureName(pref), `${cityName(lg)}.json`
+    );
+    let machiAzaJSON: string;
+    try {
+      machiAzaJSON = await fs.promises.readFile(machiAzaPath, 'utf-8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+        console.warn(`町字データなし: ${prefectureName(pref)} ${cityName(lg)} (${lg.code}) — skip`);
+        continue;
+      }
+      throw e;
+    }
+    const machiAza = JSON.parse(machiAzaJSON) as MachiAzaApi;
+    stats.machiAzaCount += machiAza.data.length;
+
+    const chibanTxt = await readIfExists(path.join(dataDir, 'ja', prefectureName(pref), `${cityName(lg)}-地番.txt`));
+    const rsdtTxt = await readIfExists(path.join(dataDir, 'ja', prefectureName(pref), `${cityName(lg)}-住居表示.txt`));
+
+    for (const ma of machiAza.data) {
+      if ((ma.csv_ranges || {})['地番']) {
+        stats.machiAzaWithChibanCount++;
+      }
+      if ((ma.csv_ranges || {})['住居表示']) {
+        stats.machiAzaWithRsdtCount++;
+      }
+      if ((ma.csv_ranges || {})['地番'] && (ma.csv_ranges || {})['住居表示']) {
+        stats.machiAzaWithChibanAndRsdtCount++;
+      }
+
+      const [ chibanCount, chibanWithPosCount ] = countInRange(chibanTxt, (ma.csv_ranges || {})['地番']);
+      stats.chibanCount += chibanCount;
+      stats.chibanWithPosCount += chibanWithPosCount;
+
+      const [ rsdtCount, rsdtWithPosCount] = countInRange(rsdtTxt, (ma.csv_ranges || {})['住居表示']);
+      stats.rsdtCount += rsdtCount;
+      stats.rsdtWithPosCount += rsdtWithPosCount;
+    }
+  }
+  return stats;
+}
+
 async function main(argv: string[]) {
   const dataDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
 
@@ -88,46 +151,13 @@ async function main(argv: string[]) {
     chibanWithPosCount: 0,
   };
 
-  for (const pref of ja.data) {
-    for (const lg of pref.cities) {
-      const machiAzaPath = path.join(
-        dataDir, 'ja', prefectureName(pref), `${cityName(lg)}.json`
-      );
-      let machiAzaJSON: string;
-      try {
-        machiAzaJSON = await fs.promises.readFile(machiAzaPath, 'utf-8');
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
-          console.warn(`町字データなし: ${prefectureName(pref)} ${cityName(lg)} (${lg.code}) — skip`);
-          continue;
-        }
-        throw e;
-      }
-      const machiAza = JSON.parse(machiAzaJSON) as MachiAzaApi;
-      stats.machiAzaCount += machiAza.data.length;
-
-      const chibanTxt = await readIfExists(path.join(dataDir, 'ja', prefectureName(pref), `${cityName(lg)}-地番.txt`));
-      const rsdtTxt = await readIfExists(path.join(dataDir, 'ja', prefectureName(pref), `${cityName(lg)}-住居表示.txt`));
-
-      for (const ma of machiAza.data) {
-        if ((ma.csv_ranges || {})['地番']) {
-          stats.machiAzaWithChibanCount++;
-        }
-        if ((ma.csv_ranges || {})['住居表示']) {
-          stats.machiAzaWithRsdtCount++;
-        }
-        if ((ma.csv_ranges || {})['地番'] && (ma.csv_ranges || {})['住居表示']) {
-          stats.machiAzaWithChibanAndRsdtCount++;
-        }
-
-        const [ chibanCount, chibanWithPosCount ] = countInRange(chibanTxt, (ma.csv_ranges || {})['地番']);
-        stats.chibanCount += chibanCount;
-        stats.chibanWithPosCount += chibanWithPosCount;
-
-        const [ rsdtCount, rsdtWithPosCount] = countInRange(rsdtTxt, (ma.csv_ranges || {})['住居表示']);
-        stats.rsdtCount += rsdtCount;
-        stats.rsdtWithPosCount += rsdtWithPosCount;
-      }
+  const results = await runInWorkerPool<StatsPrefTask, PrefStats>(
+    new URL('./99_create_stats_worker.ts', import.meta.url),
+    ja.data.map((pref) => ({ pref, dataDir })),
+  );
+  for (const result of results) {
+    for (const key of Object.keys(result) as (keyof PrefStats)[]) {
+      stats[key] += result[key];
     }
   }
 
