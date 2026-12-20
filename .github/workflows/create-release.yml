@@ -50,23 +50,11 @@ jobs:
           node-version: 24
           cache: 'npm'
 
-      # Node に同梱される npm の版は、setup-node がツールキャッシュから選ぶ 24.x の版で変わる。
-      # 下の --strict-allow-scripts が効く版を確実に使うため、npm は別に固定する。
-      # .tool-versions の Node 24.24.0 に同梱される 11.21.3 にそろえる。
-      #
-      # バージョンは完全固定する。範囲指定にすると実行時点の最新版が入り、
-      # この dist をそのまま publish ジョブが provenance 付きで公開するため、
-      # 同じタグから異なる成果物が出うる。
-      # 下げる場合は 11.16.0 以上を保つこと。--strict-allow-scripts は 11.16.0 で入った
-      # オプションで、それ未満の npm は未知のオプションとして黙って無視する（実測）。
-      # 11.5.1 まで下げると下の --strict-allow-scripts が無効化され、
-      # 未登録の install スクリプトが素通りする。
-      - name: npm を固定バージョンにする
-        run: npm i -g npm@11.21.3
-
       # --strict-allow-scripts は allowScripts 未登録の install スクリプトを
       # 実行せずに失敗させる。ここで作った dist はそのまま publish ジョブが公開するため、
       # 新しい install スクリプト持ちの依存が混入したらビルド段階で気付けるようにする。
+      # このオプションは npm 11.16.0 以降にしかなく、それ未満は黙って無視する（実測）。
+      # npm は Node 24 に同梱のものを使う（24.18.0 以降は 11.16.0 以上を同梱）。
       - name: Install dependencies
         run: npm ci --strict-allow-scripts
 
@@ -113,7 +101,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           # Node.js 24.x が同梱する npm は、OIDC 公開に必要な 11.5.1 以降を満たす。
-          # このジョブは npm を固定する build ジョブと違い、同梱の npm をそのまま使う。
           # setup-node は v7 でダミーの NODE_AUTH_TOKEN を export しなくなった。
           # これが OIDC 公開の前提なので、v6 以下に戻さないこと。
           node-version: 24.x
