@@ -56,6 +56,8 @@ const manifest: ManifestFile[] = [
   f('town_pos', 'mt_town_pos/pref/mt_town_pos_pref13.csv.zip', { pref_code: '13' }),
   f('rsdt', 'mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref13.csv.zip', { pref_code: '13' }),
   f('rsdt_pos', 'mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref13.csv.zip', { pref_code: '13' }),
+  f('blk', 'mt_rsdtdsp_blk/pref/mt_rsdtdsp_blk_pref13.csv.zip', { pref_code: '13' }),
+  f('blk_pos', 'mt_rsdtdsp_blk_pos/pref/mt_rsdtdsp_blk_pos_pref13.csv.zip', { pref_code: '13' }),
   f('town', 'mt_town/pref/mt_town_pref14.csv.zip', { pref_code: '14' }),
   f('parcel', 'mt_parcel/city/mt_parcel_city131016.csv.zip', { lg_code: '131016' }),
   f('parcel_pos', 'mt_parcel_pos/city/mt_parcel_pos_city131016.csv.zip', { lg_code: '131016' }),
@@ -70,7 +72,22 @@ await test('selectCitySourceFiles は全国単位と他地域を選ばず、出�
   ]);
   assert.deepEqual(
     keys(selectCitySourceFiles(manifest, '131016', { hasRsdt: true, hasChiban: true })).sort(),
-    ['parcel', 'parcel_pos', 'rsdt', 'rsdt_pos', 'town', 'town_pos'],
+    ['blk', 'blk_pos', 'parcel', 'parcel_pos', 'rsdt', 'rsdt_pos', 'town', 'town_pos'],
+  );
+});
+
+await test('selectCitySourceFiles は住居表示の出力があれば街区の zip も選び、パスの昇順で返す', () => {
+  assert.deepEqual(selectCitySourceFiles(manifest, '131016', { hasRsdt: true, hasChiban: false }).map((x) => x.path), [
+    'mt_rsdtdsp_blk/pref/mt_rsdtdsp_blk_pref13.csv.zip',
+    'mt_rsdtdsp_blk_pos/pref/mt_rsdtdsp_blk_pos_pref13.csv.zip',
+    'mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref13.csv.zip',
+    'mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref13.csv.zip',
+    'mt_town/pref/mt_town_pref13.csv.zip',
+    'mt_town_pos/pref/mt_town_pos_pref13.csv.zip',
+  ]);
+  assert.throws(
+    () => selectCitySourceFiles(manifest.filter((x) => x.key !== 'blk'), '131016', { hasRsdt: true, hasChiban: false }),
+    /131016 の blk がマニフェストにありません/,
   );
 });
 
