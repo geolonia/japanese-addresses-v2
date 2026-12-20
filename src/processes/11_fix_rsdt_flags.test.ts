@@ -40,7 +40,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     // 神明台一丁目は町字マスター(main)側の rsdt_addr_flg=0 に対し、位置参照拡張
     // (pos)側は rsdt_addr_flg=1 で食い違っている。かつては mergeDataLeftJoin の
     // json_patch(main, pos) がpos側の値でmain側を無条件上書きしていたため、
-    // 02_make_machi_aza の時点で誤って rsdt: true になり、11_fix_rsdt_flags が
+    // 02_make_machi_aza の時点で誤って rsdt が立ち、11_fix_rsdt_flags が
     // それを実データ(-住居表示.txt)の有無から事後補正していた。
     // 02_make_machi_aza.ts 側の修正(posStreamからrsdt_addr_flgを除去してから
     // JOINする)により、この上書きは発生しなくなり、02の出力時点で既に
@@ -57,7 +57,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     // machiaza_id を直接指定して固定する。
     const beforeFutabacho1 = beforeApi.data.find((ma) => ma.machiaza_id === '0002001');
     assert(beforeFutabacho1, '双葉町一丁目 (0002001) がフィクスチャに存在しない');
-    assert.strictEqual(beforeFutabacho1.rsdt, true, '実データを持つ町字は補正前から rsdt: true のはず');
+    assert.strictEqual(beforeFutabacho1.rsdt, 1, '実データを持つ町字は補正前から rsdt: 1 のはず');
     assert(beforeFutabacho1.csv_ranges?.['住居表示'], '10_refresh_csv_ranges 実行後は csv_ranges が付与されているはず');
 
     const rsdtHeader = await getRangesFromCSV(`${outDir}/ja/東京都/羽村市-住居表示.txt`);
@@ -90,7 +90,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     const forcedApi = JSON.parse(await fs.readFile(jsonPath, 'utf-8')) as MachiAzaApi;
     const forcedTarget = forcedApi.data.find((ma) => ma.machiaza_id === forcedTargetId);
     assert(forcedTarget);
-    forcedTarget.rsdt = true;
+    forcedTarget.rsdt = 1;
     await fs.writeFile(jsonPath, JSON.stringify(forcedApi));
 
     // 2 ワーカーで動かし、全国の件数はメインで合計して出す
@@ -115,7 +115,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
 
     const afterFutabacho1 = afterApi.data.find((ma) => ma.machiaza_id === '0002001');
     assert(afterFutabacho1);
-    assert.strictEqual(afterFutabacho1.rsdt, true, '実データがある町字の rsdt: true は維持されるはず(回帰防止)');
+    assert.strictEqual(afterFutabacho1.rsdt, 1, '実データがある町字の rsdt: 1 は維持されるはず(回帰防止)');
     // 上で意図的に発生させた to_false 補正により writeFile が実際に実行されるため、
     // このアサーションは(補正0件で書き戻しが空振りする状態ではなく)
     // 書き戻しパスを genuine に検証できている。
@@ -126,7 +126,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     assert.strictEqual(
       afterForcedTarget.rsdt,
       undefined,
-      '実データを持たない町字に強制設定した rsdt: true は、step 11 により to_false 補正され undefined に戻るはず',
+      '実データを持たない町字に強制設定した rsdt: 1 は、step 11 により to_false 補正され undefined に戻るはず',
     );
   });
 });
