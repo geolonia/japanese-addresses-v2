@@ -3,8 +3,8 @@ import test from 'node:test';
 
 import { ABR_SOURCES, getAbrSource, matchSourcePath, sourcePath } from './abr_sources.js';
 
-await test('ABR_SOURCES は 11 行で、地番系だけが任意', () => {
-  assert.equal(ABR_SOURCES.length, 11);
+await test('ABR_SOURCES は 10 行で、地番系だけが任意', () => {
+  assert.equal(ABR_SOURCES.length, 10);
   assert.deepEqual(
     ABR_SOURCES.filter((s) => !s.required).map((s) => s.key),
     ['parcel', 'parcel_pos'],

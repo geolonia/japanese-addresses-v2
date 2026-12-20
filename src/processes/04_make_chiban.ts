@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import cliProgress from 'cli-progress';
 
-import { hasSourceFile, parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
+import { hasSourceFile, streamCSVForKey } from '../lib/abr_reader.js';
 import { machiAzaName, SingleChiban, SingleMachiAza } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
 import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
@@ -14,7 +14,7 @@ import { CHIBAN_COLUMNS, CHIBAN_POS_COLUMNS, ChibanColumns, ChibanPosColumns } f
 import { mergeDataLeftJoin } from '../lib/abr_data/index.js';
 import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
 import { cachedFilePath } from '../lib/abr_cache.js';
-import { findManifestFile, loadManifest } from '../lib/manifest.js';
+import { findManifestFile, loadManifest, prefCodesInManifest } from '../lib/manifest.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
 type ChibanApi = {
@@ -106,11 +106,11 @@ export function streamChibanRows(lgCode: string, hasPos: boolean) {
 export type ChibanCityTask = {
   lgCode: string;
   outDir: string;
-  /** その市区町村の town_all の行だけ(元の順) */
+  /** その市区町村の町字マスターの行だけ(元の順) */
   machiAzaRows: MachiAzaData[];
 };
 
-// town_all の行を lg_code ごとに分ける。市区町村の順も、市区町村の中の行の順も元のまま
+// 町字マスターの行を lg_code ごとに分ける。市区町村の順も、市区町村の中の行の順も元のまま
 export function groupMachiAzaByLgCode(rows: MachiAzaData[]): Map<string, MachiAzaData[]> {
   const groups = new Map<string, MachiAzaData[]>();
   for (const ma of rows) {
@@ -200,12 +200,18 @@ async function main(argv: string[]) {
   fs.mkdirSync(outDir, { recursive: true });
 
   console.log('事前準備: 町字データを取得中...');
-  const machiAzaData = await parseCSVForKey<MachiAzaData>('town_all'); // 市区町村 & 町字
+  // 00 が lgCodes から選んだ都道府県の町字マスターを、都道府県コードの順に読む
+  const manifest = await loadManifest();
+  const machiAzaData: MachiAzaData[] = [];
+  for (const prefCode of prefCodesInManifest(manifest)) {
+    for await (const ma of streamCSVForKey<MachiAzaData>('town', { prefCode })) {
+      machiAzaData.push(ma);
+    }
+  }
   const tasks: ChibanCityTask[] = [...groupMachiAzaByLgCode(machiAzaData)].map(([lgCode, machiAzaRows]) => ({
     lgCode, outDir, machiAzaRows,
   }));
   // 地番の zip の大きい市区町村から配る。zip が無い市区町村は 0 として最後に回す
-  const manifest = await loadManifest();
   const zipSize = (task: ChibanCityTask) => {
     const file = findManifestFile(manifest, 'parcel', { lgCode: task.lgCode });
     if (!file) { return 0; }

@@ -8,8 +8,8 @@ import { getRangesFromCSV } from './10_refresh_csv_ranges.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
 
 // ABR の町字マスターには、同じ (lg_code, machiaza_id) で rsdt_addr_flg の食い違う行がある。
-// 以前は全国の town_all から Map を作って後勝ちにしていたので、市区町村ごとに分けても同じ行が残ること
-await test.describe('town_all rows per city', async () => {
+// 以前は全国の町字マスター(mt_town_all)から Map を作って後勝ちにしていたので、市区町村ごとに分けても同じ行が残ること
+await test.describe('machi-aza rows per city', async () => {
   const row = (lg_code: string, machiaza_id: string, rsdt_addr_flg: string) =>
     ({ lg_code, machiaza_id, rsdt_addr_flg }) as MachiAzaData;
   const rows = [

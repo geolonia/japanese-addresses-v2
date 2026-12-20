@@ -52,7 +52,6 @@ const f = (key: ManifestFile['key'], path: string, extra: Partial<ManifestFile> 
 });
 const manifest: ManifestFile[] = [
   f('city', 'city.zip'),
-  f('town_all', 'mt_town/mt_town_all.csv.zip'),
   f('town', 'mt_town/pref/mt_town_pref13.csv.zip', { pref_code: '13' }),
   f('town_pos', 'mt_town_pos/pref/mt_town_pos_pref13.csv.zip', { pref_code: '13' }),
   f('rsdt', 'mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref13.csv.zip', { pref_code: '13' }),

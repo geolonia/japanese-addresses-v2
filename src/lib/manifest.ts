@@ -71,3 +71,12 @@ export async function loadManifest(): Promise<Manifest> {
 export function findManifestFile(m: Manifest, key: AbrSourceKey, area?: AbrArea): ManifestFile | undefined {
   return m.files.find((f) => f.key === key && f.pref_code === area?.prefCode && f.lg_code === area?.lgCode);
 }
+
+// 町字マスター(都道府県単位)が載っている都道府県コードを昇順で返す。
+// 00 が lgCodes から選んだ都道府県で、03・04 はこの都道府県の町字マスターを読む
+export function prefCodesInManifest(m: Manifest): string[] {
+  return m.files
+    .filter((f) => f.key === 'town' && f.pref_code !== undefined)
+    .map((f) => f.pref_code!)
+    .sort();
+}

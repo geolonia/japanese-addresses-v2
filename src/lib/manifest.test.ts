@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createTempCacheDir } from '../test_helpers/fixture_cache.js';
-import { findManifestFile, loadManifest, manifestPath, settingsLgCodes, writeManifest, type Manifest } from './manifest.js';
+import { findManifestFile, loadManifest, manifestPath, prefCodesInManifest, settingsLgCodes, writeManifest, type Manifest } from './manifest.js';
 import { parseSettings } from './settings.js';
 
 const originalSettingsJson = process.env.SETTINGS_JSON;
@@ -83,4 +83,13 @@ await test('findManifestFile は key と pref_code / lg_code で探す', () => {
   assert.strictEqual(findManifestFile(m, 'parcel', { prefCode: '13', lgCode: '131016' })?.title, 'p');
   assert.strictEqual(findManifestFile(m, 'parcel', { prefCode: '13', lgCode: '131024' }), undefined);
   assert.strictEqual(findManifestFile(m, 'city', { prefCode: '13' }), undefined);
+});
+
+await test('prefCodesInManifest は町字マスターのある都道府県コードを昇順で返す', () => {
+  const m = sampleManifest();
+  m.files.push(
+    { key: 'town', path: 'mt_town/pref/mt_town_pref01.csv.zip', title: 't01', last_modified: '2026-12-01T00:00:00.000Z', pref_code: '01' },
+    { key: 'rsdt', path: 'mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref45.csv.zip', title: 'r45', last_modified: '2026-12-01T00:00:00.000Z', pref_code: '45' },
+  );
+  assert.deepStrictEqual(prefCodesInManifest(m), ['01', '13']);
 });

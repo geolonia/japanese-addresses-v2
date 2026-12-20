@@ -48,7 +48,8 @@ await test.describe('with filter for 302015 (和歌山県和歌山市)', async (
     delete process.env.SETTINGS_JSON;
   });
 
-  // 期待値は、行数を csv-parse で数えていた実装で同じ fixture から出した値
+  // 期待値は、行数を csv-parse で数えていた実装で同じ fixture から出した値。
+  // machiAzaCount だけは、fixture の作り直しで町字マスターが新しい版になり、5 町字増えた(737 → 742)
   await test('it writes the same stats.json as before', async () => {
     await fs.rm(OUT, { recursive: true, force: true });
     for (const step of [mainPrefCity, mainMachiAza, mainRsdt, mainChiban, mainRanges, main]) {
@@ -66,7 +67,7 @@ await test.describe('with filter for 302015 (和歌山県和歌山市)', async (
     assert.strictEqual(stats, JSON.stringify({
       prefCount: 1,
       lgCount: 1,
-      machiAzaCount: 737,
+      machiAzaCount: 742,
       machiAzaWithRsdtCount: 116,
       machiAzaWithChibanCount: 668,
       machiAzaWithChibanAndRsdtCount: 116,
