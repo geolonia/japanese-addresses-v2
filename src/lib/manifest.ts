@@ -52,7 +52,7 @@ export async function loadManifest(): Promise<Manifest> {
     raw = await fs.promises.readFile(manifestPath(), 'utf-8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error('マニフェストがありません。先に npm run run:00_download_latest を実行してください');
+      throw new Error('マニフェストがありません。先に npm run run:00_download_latest を実行してください', { cause: err });
     }
     throw err;
   }

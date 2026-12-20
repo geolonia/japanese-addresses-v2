@@ -54,6 +54,11 @@ await test('マニフェストがないと、00 を案内するエラーにな�
   await assert.rejects(loadManifest(), /00_download_latest/);
 });
 
+await test('マニフェストがないときのエラーは、元の ENOENT を cause に持つ', async () => {
+  createTempCacheDir('manifest');
+  await assert.rejects(loadManifest(), (err: Error) => (err.cause as NodeJS.ErrnoException)?.code === 'ENOENT');
+});
+
 await test('lg_codes が今の設定と違うとエラーになる', async () => {
   createTempCacheDir('manifest');
   await writeManifest(sampleManifest(['^13']));

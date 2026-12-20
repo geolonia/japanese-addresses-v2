@@ -16,7 +16,7 @@ export async function readBuildMeta(
     raw = await fs.promises.readFile(jaPath, 'utf-8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error(`${jaPath} に meta がありません。01 を先に実行してください`);
+      throw new Error(`${jaPath} に meta がありません。01 を先に実行してください`, { cause: err });
     }
     throw err;
   }
@@ -25,7 +25,7 @@ export async function readBuildMeta(
     parsed = JSON.parse(raw) as Partial<PrefectureApi>;
   } catch (err) {
     if (err instanceof SyntaxError) {
-      throw new Error(`${jaPath} を読めません(JSON として壊れています)。01 を先に実行してください`);
+      throw new Error(`${jaPath} を読めません(JSON として壊れています)。01 を先に実行してください`, { cause: err });
     }
     throw err;
   }
