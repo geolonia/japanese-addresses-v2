@@ -112,6 +112,8 @@ const prefPaths = (pp: string) => [
   `mt_town_pos/pref/mt_town_pos_pref${pp}.csv.zip`,
   `mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref${pp}.csv.zip`,
   `mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref${pp}.csv.zip`,
+  `mt_rsdtdsp_blk/pref/mt_rsdtdsp_blk_pref${pp}.csv.zip`,
+  `mt_rsdtdsp_blk_pos/pref/mt_rsdtdsp_blk_pos_pref${pp}.csv.zip`,
 ];
 const PATHS_131016 = [
   ...NATIONAL,
@@ -136,13 +138,13 @@ await test('キャッシュが空なら全件をダウンロードし、ファ�
     mockZips(agent, feed, PATHS_131016);
     const logs = await runMain(['131016']);
     agent.assertNoPendingInterceptors();
-    assert.ok(logs.some((l) => /新規: 10 件 \/ 取り直し: 0 件 \/ 最新: 0 件/.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /新規: 12 件 \/ 取り直し: 0 件 \/ 最新: 0 件/.test(l)), logs.join('\n'));
     // 段階の区切りと、TTY でないときの進捗行
     assert.ok(logs.includes('フィードを取得しています'), logs.join('\n'));
     assert.ok(logs.some((l) => /^市区町村マスター\(全国\)を取得しました \(1 件 /.test(l)), logs.join('\n'));
-    assert.ok(logs.includes('対象 10 件: 新規 10 / 取り直し 0 / 最新 0 → 9 件をダウンロードします'), logs.join('\n'));
-    assert.ok(logs.some((l) => /^9\/9 件 \(100%\)/.test(l)), logs.join('\n'));
-    assert.ok(logs.some((l) => /^ダウンロードが終わりました \(9 件 /.test(l)), logs.join('\n'));
+    assert.ok(logs.includes('対象 12 件: 新規 12 / 取り直し 0 / 最新 0 → 11 件をダウンロードします'), logs.join('\n'));
+    assert.ok(logs.some((l) => /^11\/11 件 \(100%\)/.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /^ダウンロードが終わりました \(11 件 /.test(l)), logs.join('\n'));
   });
   const manifest = readManifest();
   assert.equal(manifest.files.length, PATHS_131016.length);
@@ -165,9 +167,9 @@ await test('ファイル日時が最終更新日と一致する zip には通信
     mockFeed(agent, feed);
     const logs = await runMain(['131016']);
     agent.assertNoPendingInterceptors();
-    assert.ok(logs.some((l) => /新規: 0 件 \/ 取り直し: 0 件 \/ 最新: 10 件/.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /新規: 0 件 \/ 取り直し: 0 件 \/ 最新: 12 件/.test(l)), logs.join('\n'));
     assert.ok(logs.includes('市区町村マスター(全国)は最新です'), logs.join('\n'));
-    assert.ok(logs.includes('対象 10 件: 新規 0 / 取り直し 0 / 最新 10 → 0 件をダウンロードします'), logs.join('\n'));
+    assert.ok(logs.includes('対象 12 件: 新規 0 / 取り直し 0 / 最新 12 → 0 件をダウンロードします'), logs.join('\n'));
     assert.ok(!logs.some((l) => /ダウンロードが終わりました/.test(l)), logs.join('\n'));
   });
   const manifest = readManifest();
@@ -186,7 +188,7 @@ await test('ファイル日時が古い zip は取り直す', async () => {
     mockZips(agent, feed, [stale]);
     const logs = await runMain(['131016']);
     agent.assertNoPendingInterceptors();
-    assert.ok(logs.some((l) => /新規: 0 件 \/ 取り直し: 1 件 \/ 最新: 9 件/.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /新規: 0 件 \/ 取り直し: 1 件 \/ 最新: 11 件/.test(l)), logs.join('\n'));
   });
   assert.deepEqual(fs.readFileSync(cachedFilePath(stale)), DUMMY_ZIP);
   assert.equal(mtimeSeconds(stale), Date.parse(lastModifiedOf(feed, stale)) / 1000);
@@ -263,6 +265,8 @@ await test('lgCodes ["131016"] では、13 の都道府県単位と 131016 の�
     ['parcel_pos', 'mt_parcel_pos/city/mt_parcel_pos_city131016.csv.zip', undefined, '131016'],
     ['pref', 'mt_pref/mt_pref_all.csv.zip', undefined, undefined],
     ['pref_pos', 'mt_pref_pos/mt_pref_pos_all.csv.zip', undefined, undefined],
+    ['blk', 'mt_rsdtdsp_blk/pref/mt_rsdtdsp_blk_pref13.csv.zip', '13', undefined],
+    ['blk_pos', 'mt_rsdtdsp_blk_pos/pref/mt_rsdtdsp_blk_pos_pref13.csv.zip', '13', undefined],
     ['rsdt', 'mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref13.csv.zip', '13', undefined],
     ['rsdt_pos', 'mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref13.csv.zip', '13', undefined],
     ['town', 'mt_town/pref/mt_town_pref13.csv.zip', '13', undefined],
@@ -372,7 +376,7 @@ function fullFeed(): Map<string, FeedEntry> {
   }
   for (let i = 1; i <= 47; i++) {
     const prefCode = String(i).padStart(2, '0');
-    for (const key of ['town', 'town_pos', 'rsdt', 'rsdt_pos'] as const) add(sourcePath(key, { prefCode }));
+    for (const key of ['town', 'town_pos', 'rsdt', 'rsdt_pos', 'blk', 'blk_pos'] as const) add(sourcePath(key, { prefCode }));
   }
   add(sourcePath('parcel', { lgCode: '131016' }));
   add(sourcePath('parcel_pos', { lgCode: '131016' }));
@@ -382,8 +386,8 @@ function fullFeed(): Map<string, FeedEntry> {
 
 await test('selectRequiredFiles は lgCodes が空なら 47 都道府県とすべての市区町村単位を選ぶ', () => {
   const files = selectRequiredFiles(fullFeed(), parseSettings({}), new Set());
-  assert.equal(files.length, 4 + 47 * 4 + 3);
-  assert.equal(files.filter((f) => f.pref_code === '47').length, 4);
+  assert.equal(files.length, 4 + 47 * 6 + 3);
+  assert.equal(files.filter((f) => f.pref_code === '47').length, 6);
 });
 
 await test('selectRequiredFiles は `${PP}000` の判定と市区町村マスターの都道府県の和集合を選ぶ', () => {
@@ -391,7 +395,7 @@ await test('selectRequiredFiles は `${PP}000` の判定と市区町村マスタ
   const without = selectRequiredFiles(fullFeed(), settings, new Set());
   assert.deepEqual(without.filter((f) => f.pref_code).map((f) => f.pref_code), []);
   const withCity = selectRequiredFiles(fullFeed(), settings, new Set(['45']));
-  assert.deepEqual(withCity.filter((f) => f.pref_code).map((f) => f.pref_code), ['45', '45', '45', '45']);
+  assert.deepEqual(withCity.filter((f) => f.pref_code).map((f) => f.pref_code), ['45', '45', '45', '45', '45', '45']);
   assert.deepEqual(withCity.filter((f) => f.lg_code).map((f) => f.lg_code), ['452092']);
 });
 

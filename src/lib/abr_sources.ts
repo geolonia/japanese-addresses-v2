@@ -9,6 +9,8 @@ export type AbrSourceKey =
   | 'town_pos'
   | 'rsdt'
   | 'rsdt_pos'
+  | 'blk'
+  | 'blk_pos'
   | 'parcel'
   | 'parcel_pos';
 
@@ -42,6 +44,18 @@ export const ABR_SOURCES: readonly AbrSource[] = [
     key: 'rsdt_pos',
     unit: 'pref',
     pathTemplate: 'mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref{PP}.csv.zip',
+    required: true,
+  },
+  {
+    key: 'blk',
+    unit: 'pref',
+    pathTemplate: 'mt_rsdtdsp_blk/pref/mt_rsdtdsp_blk_pref{PP}.csv.zip',
+    required: true,
+  },
+  {
+    key: 'blk_pos',
+    unit: 'pref',
+    pathTemplate: 'mt_rsdtdsp_blk_pos/pref/mt_rsdtdsp_blk_pos_pref{PP}.csv.zip',
     required: true,
   },
   {
