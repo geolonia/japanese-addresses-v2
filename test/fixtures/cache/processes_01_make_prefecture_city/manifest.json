@@ -1,5 +1,5 @@
 {
-  "feed_fetched_at": "2024-03-14T05:43:10.000Z",
+  "feed_fetched_at": "2026-12-21T01:32:49.031Z",
   "lg_codes": [
     "^01"
   ],
@@ -8,25 +8,25 @@
       "key": "city",
       "path": "mt_city/mt_city_all.csv.zip",
       "title": "全国 市区町村マスター",
-      "last_modified": "2024-03-12T07:52:26.000Z"
+      "last_modified": "2026-12-17T01:29:32.000Z"
     },
     {
       "key": "city_pos",
       "path": "mt_city_pos/mt_city_pos_all.csv.zip",
       "title": "全国 市区町村マスター位置参照拡張",
-      "last_modified": "2024-03-14T05:43:10.000Z"
+      "last_modified": "2024-03-14T08:09:16.000Z"
     },
     {
       "key": "pref",
       "path": "mt_pref/mt_pref_all.csv.zip",
       "title": "全国 都道府県マスター",
-      "last_modified": "2024-01-10T02:16:38.000Z"
+      "last_modified": "2024-03-12T07:09:33.000Z"
     },
     {
       "key": "pref_pos",
       "path": "mt_pref_pos/mt_pref_pos_all.csv.zip",
       "title": "全国 都道府県マスター位置参照拡張",
-      "last_modified": "2024-01-11T06:46:26.000Z"
+      "last_modified": "2024-03-12T07:09:34.000Z"
     }
   ]
 }
