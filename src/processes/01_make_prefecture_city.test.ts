@@ -40,6 +40,15 @@ await test.describe('with Hokkaido filter', async () => {
     assert.equal(cities[0].city, '札幌市');
   });
 
+  await test('code はチェックデジット付き 6 桁の文字列で、先頭の 0 を保つ', async () => {
+    const ja = JSON.parse(await fs.readFile('./out/api_hokkaido/ja.json', 'utf-8')) as PrefectureApi;
+    const hokkaido = ja.data[0];
+    assert.strictEqual(hokkaido.code, '010006');
+    assert.equal(hokkaido.cities[0].ward, '中央区');
+    assert.strictEqual(hokkaido.cities[0].code, '011011');
+    assert.ok(hokkaido.cities.every((c) => /^\d{6}$/.test(c.code)));
+  });
+
   await test('ja.json、都道府県 JSON、sources.json の meta が同じになる', async () => {
     const ja = await readJson('./out/api_hokkaido/ja.json') as unknown as PrefectureApi;
     assert.deepEqual((await readJson('./out/api_hokkaido/ja/北海道.json')).meta, ja.meta);

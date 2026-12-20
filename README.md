@@ -28,7 +28,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
 ```
 { "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
   {
-	"code": 10006,
+	"code": "010006",
 	"pref": "北海道",
 	"point": [
 	  141.347906782,
@@ -36,7 +36,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
 	]
 	"cities": [
 	  {
-		"code": 11011,
+		"code": "011011",
 		"city": "札幌市",
 		"ward": "中央区",
 		"point": [

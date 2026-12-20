@@ -2,8 +2,11 @@
 export type LngLat = [number, number];
 
 export type SinglePrefecture = {
-  /** 全国地方公共団体コード */
-  code: number;
+  /**
+   * 全国地方公共団体コード(チェックデジット付き 6 桁の文字列。先頭の 0 を含みます)
+   * 例: 北海道 '010006'、札幌市中央区 '011011'
+   */
+  code: string;
   /** 都道府県名 */
   pref: string;
 
@@ -64,8 +67,11 @@ type Api<T> = {
 export type PrefectureApi = Api<SinglePrefecture[]>;
 
 export type SingleCity = {
-  /** 全国地方公共団体コード */
-  code: number;
+  /**
+   * 全国地方公共団体コード(チェックデジット付き 6 桁の文字列。先頭の 0 を含みます)
+   * 例: 北海道 '010006'、札幌市中央区 '011011'
+   */
+  code: string;
   /** 郡名 */
   county?: string;
   /** 郡名 (カナ) */
