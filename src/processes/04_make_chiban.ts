@@ -3,8 +3,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import cliProgress from 'cli-progress';
-
 import { hasSourceFile, streamCSVForKey } from '../lib/abr_reader.js';
 import { machiAzaName, SingleChiban, SingleMachiAza } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
@@ -15,6 +13,7 @@ import { mergeDataLeftJoin } from '../lib/abr_data/index.js';
 import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
 import { cachedFilePath } from '../lib/abr_cache.js';
 import { findManifestFile, loadManifest, prefCodesInManifest } from '../lib/manifest.js';
+import { emptyWorkerLog, stdoutProgressOutput, TaskProgress, type WorkerLog } from '../lib/progress.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
 type ChibanApi = {
@@ -80,9 +79,10 @@ function serializeApiDataTxt(apiData: ChibanApi): { headerIterations: number, he
   };
 }
 
-async function outputChibanData(outDir: string, outFilename: string, apiData: ChibanApi) {
+// 書き出した .txt の 1 行の報告を返す。町字が 1 つもなければ書かずに undefined
+async function outputChibanData(outDir: string, outFilename: string, apiData: ChibanApi): Promise<string | undefined> {
   if (apiData.length === 0) {
-    return;
+    return undefined;
   }
 
   const outFileTXT = path.join(outDir, 'ja', outFilename + '-地番.txt');
@@ -90,7 +90,7 @@ async function outputChibanData(outDir: string, outFilename: string, apiData: Ch
   await fs.promises.mkdir(path.dirname(outFileTXT), { recursive: true });
   await fs.promises.writeFile(outFileTXT, txt.data);
 
-  console.log(`${outFilename}: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の地番を出力した`);
+  return `${outFilename}: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の地番を出力した`;
 }
 
 // 市区町村 1 つ分の地番と位置参照を結合した行。位置参照拡張が無ければ地番だけ
@@ -129,8 +129,9 @@ export function indexMachiAzaByCode(rows: MachiAzaData[]): Map<string, MachiAzaD
   return new Map(rows.map((ma) => [`${ma.lg_code}|${ma.machiaza_id}`, ma]));
 }
 
-// 市区町村 1 つ分の地番を -地番.txt に書き出す(ワーカーで動く)
-export async function processChibanCity(task: ChibanCityTask): Promise<void> {
+// 市区町村 1 つ分の地番を -地番.txt に書き出す(ワーカーで動く)。出したい行は返して、本体が出す
+export async function processChibanCity(task: ChibanCityTask): Promise<WorkerLog> {
+  const log = emptyWorkerLog();
   const { outDir } = task;
   const ma = task.machiAzaRows[0];
   const machiAzaDataByCode = indexMachiAzaByCode(task.machiAzaRows);
@@ -145,13 +146,13 @@ export async function processChibanCity(task: ChibanCityTask): Promise<void> {
 
   if (!hasChiban) {
     // 地番マスター自体が無いとこの市区町村は丸ごと出力されない
-    console.error(`Insufficient data found for ${searchQuery} (地番マスター)`);
-    return;
+    log.warnings.push(`Insufficient data found for ${searchQuery} (地番マスター)`);
+    return log;
   }
 
   if (!hasChibanPos) {
     // 位置参照拡張が配信されていない市区町村もあるため、座標なしで続行する
-    console.warn(`「${area} 地番マスター位置参照拡張」は配信されていないため、座標なしで出力します`);
+    log.warnings.push(`「${area} 地番マスター位置参照拡張」は配信されていないため、座標なしで出力します`);
   }
 
   const rawData = streamChibanRows(lgCode, hasChibanPos);
@@ -189,10 +190,12 @@ export async function processChibanCity(task: ChibanCityTask): Promise<void> {
       chibans: currentChibanList,
     });
   }
-  await outputChibanData(outDir, path.join(
+  const line = await outputChibanData(outDir, path.join(
     ma.pref,
     `${ma.county}${ma.city}${ma.ward}`,
   ), apiData);
+  if (line !== undefined) log.lines.push(line);
+  return log;
 }
 
 async function main(argv: string[]) {
@@ -222,27 +225,33 @@ async function main(argv: string[]) {
     }
   };
   const orderedTasks = orderTasksBySize(tasks, zipSize);
-  console.log('事前準備: 町字データを取得しました');
+  console.log(`事前準備: 町字データを取得しました (${orderedTasks.length} 市区町村)`);
 
-  const progress = new cliProgress.SingleBar({
-    format: ' {bar} {percentage}% | ETA: {eta_formatted} | {value}/{total}',
-    barCompleteChar: '█',
-    barIncompleteChar: '░',
-    etaBuffer: 30,
-    fps: 2,
-    // No-TTY output is required for CI/CD environments
-    noTTYOutput: true,
-  });
-  progress.start(orderedTasks.length, 0);
+  const weights = new Map(orderedTasks.map((task) => [task, zipSize(task)]));
+  const progress = new TaskProgress([...weights.values()], '市区町村', stdoutProgressOutput());
+  let summary: string;
   try {
-    await runInWorkerPool<ChibanCityTask, void>(
+    await runInWorkerPool<ChibanCityTask, WorkerLog>(
       new URL('./04_chiban_worker.ts', import.meta.url),
       orderedTasks,
-      { onSettled: () => progress.increment() },
+      {
+        onSettled: (log, task) => {
+          progress.print(log);
+          progress.taskDone(weights.get(task) ?? 0, cityLabel(task));
+        },
+      },
     );
   } finally {
-    progress.stop();
+    // 失敗しても進捗行を消してからエラーを出す
+    summary = progress.finish();
   }
+  console.log(`地番を出力しました (${summary})`);
+}
+
+// 進捗行に添える市区町村名
+function cityLabel(task: ChibanCityTask): string {
+  const ma = task.machiAzaRows[0];
+  return `${ma.pref}${ma.county}${ma.city}${ma.ward}`;
 }
 
 export default main;

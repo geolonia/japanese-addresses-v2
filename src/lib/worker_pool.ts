@@ -77,11 +77,11 @@ export async function runWithConcurrency<T>(
   }
 }
 
-export type WorkerPoolOptions<R> = {
+export type WorkerPoolOptions<T, R> = {
   /** 省略時は resolveWorkerCount(process.env.ABR_WORKERS) */
   workers?: number;
-  /** タスクが成功するたびに、その結果で呼ぶ */
-  onSettled?: (result: R) => void;
+  /** タスクが成功するたびに、その結果とタスクで呼ぶ */
+  onSettled?: (result: R, task: T) => void;
 };
 
 // tasks を worker_threads のプールで実行し、結果を tasks と同じ順で返す。
@@ -92,7 +92,7 @@ export type WorkerPoolOptions<R> = {
 export async function runInWorkerPool<T, R>(
   workerUrl: URL,
   tasks: readonly T[],
-  opts: WorkerPoolOptions<R> = {},
+  opts: WorkerPoolOptions<T, R> = {},
 ): Promise<R[]> {
   const workers = poolSize(opts.workers ?? resolveWorkerCount(process.env.ABR_WORKERS), tasks.length);
   const pool = new Piscina<T, R>({
@@ -108,7 +108,7 @@ export async function runInWorkerPool<T, R>(
       async ({ task, index }) => {
         const result = await pool.run(task);
         results[index] = result;
-        opts.onSettled?.(result);
+        opts.onSettled?.(result, task);
       },
     );
   } finally {

@@ -9,6 +9,8 @@ import { rawToMachiAza } from './02_machi_aza.js';
 import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
 import { cachedFilePath } from '../lib/abr_cache.js';
 import { findManifestFile, loadManifest, prefCodesInManifest } from '../lib/manifest.js';
+import { emptyWorkerLog, stdoutProgressOutput, TaskProgress, type WorkerLog } from '../lib/progress.js';
+import { prefectureNameCodes } from '../lib/prefecture_name_codes.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
 // const HEADER_PBF_CHUNK_SIZE = 8_192;
@@ -137,7 +139,8 @@ function serializeApiDataTxt(apiData: RsdtApi): { headerIterations: number, head
 //   return Buffer.concat([header, ...outSections]);
 // }
 
-async function outputRsdtData(outDir: string, outFilename: string, apiData: RsdtApi) {
+// 書き出した .txt の 1 行の報告を返す
+async function outputRsdtData(outDir: string, outFilename: string, apiData: RsdtApi): Promise<string> {
   // const machiAzaJSON = path.join(outDir, 'ja', outFilename + '.json');
   // fs.mkdirSync(path.dirname(machiAzaJSON), { recursive: true });
   // fs.writeFileSync(outFileJSON, JSON.stringify(apiData));
@@ -150,7 +153,12 @@ async function outputRsdtData(outDir: string, outFilename: string, apiData: Rsdt
   // const outFilePbf = path.join(outDir, 'ja', outFilename + '.pbf');
   // fs.writeFileSync(outFilePbf, serializeApiDataPbf(apiData));
 
-  console.log(`${outFilename}-住居表示: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の住居表示を出力した`);
+  return `${outFilename}-住居表示: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の住居表示を出力した`;
+}
+
+// 進捗行に添える都道府県名
+function prefectureName(prefCode: string): string {
+  return Object.keys(prefectureNameCodes).find((name) => prefectureNameCodes[name] === prefCode) ?? prefCode;
 }
 
 export type RsdtPrefTask = {
@@ -166,11 +174,12 @@ export function streamRsdtRows(prefCode: string) {
 }
 
 // 都道府県 1 つ分の住居表示を、市区町村ごとの -住居表示.txt に書き出す
-// 町字はその都道府県の町字マスター(lgCodes で絞った行)から引く
-export async function processRsdtPref({ prefCode, outDir }: RsdtPrefTask): Promise<void> {
+// 町字はその都道府県の町字マスター(lgCodes で絞った行)から引く。出したい行は返して、本体が出す
+export async function processRsdtPref({ prefCode, outDir }: RsdtPrefTask): Promise<WorkerLog> {
+  const log = emptyWorkerLog();
   const machiAzaRows = await parseCSVForKey<MachiAzaData>('town', { prefCode });
   if (machiAzaRows.length === 0) {
-    return;
+    return log;
   }
   const machiAzaDataByCode = new Map(machiAzaRows.map((city) => [
     `${city.lg_code}|${city.machiaza_id}`,
@@ -201,7 +210,7 @@ export async function processRsdtPref({ prefCode, outDir }: RsdtPrefTask): Promi
       currentRsdtList = [];
     }
     if (lastOutPath !== thisOutPath && lastOutPath !== undefined) {
-      await outputRsdtData(outDir, lastOutPath, apiData);
+      log.lines.push(await outputRsdtData(outDir, lastOutPath, apiData));
       apiData = [];
     }
     if (lastOutPath !== thisOutPath) {
@@ -225,8 +234,9 @@ export async function processRsdtPref({ prefCode, outDir }: RsdtPrefTask): Promi
     });
   }
   if (lastOutPath) {
-    await outputRsdtData(outDir, lastOutPath, apiData);
+    log.lines.push(await outputRsdtData(outDir, lastOutPath, apiData));
   }
+  return log;
 }
 
 async function main(argv: string[]) {
@@ -247,10 +257,26 @@ async function main(argv: string[]) {
       return 0;
     }
   };
-  await runInWorkerPool<RsdtPrefTask, void>(
-    new URL('./03_rsdt_worker.ts', import.meta.url),
-    orderTasksBySize(tasks, zipSize),
-  );
+  const orderedTasks = orderTasksBySize(tasks, zipSize);
+  const weights = new Map(orderedTasks.map((task) => [task, zipSize(task)]));
+  const progress = new TaskProgress([...weights.values()], '都道府県', stdoutProgressOutput());
+  let summary: string;
+  try {
+    await runInWorkerPool<RsdtPrefTask, WorkerLog>(
+      new URL('./03_rsdt_worker.ts', import.meta.url),
+      orderedTasks,
+      {
+        onSettled: (log, task) => {
+          progress.print(log);
+          progress.taskDone(weights.get(task) ?? 0, prefectureName(task.prefCode));
+        },
+      },
+    );
+  } finally {
+    // 失敗しても進捗行を消してからエラーを出す
+    summary = progress.finish();
+  }
+  console.log(`住居表示を出力しました (${summary})`);
 }
 
 export default main;

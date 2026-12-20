@@ -235,12 +235,176 @@ export class DownloadProgress {
       // 残り時間を途中で切ると読み違えるので、入らなければ件数だけにする
       [count],
     ];
-    let line = '';
-    for (const parts of candidates) {
-      const [head, ...rest] = parts;
-      line = rest.length > 0 ? `${head} ${joinParts(rest)}` : head;
-      if (displayWidth(line) <= maxWidth) return line;
-    }
-    return truncateToWidth(line, maxWidth);
+    return fitParts(candidates, maxWidth);
   }
+}
+
+export type TaskProgressOptions = {
+  now?: () => number;
+  /** TTY でないとき、割合が変わらなくても 1 行出す間隔 */
+  lineIntervalMs?: number;
+};
+
+/**
+ * ワーカーに配ったタスク(03 の都道府県、04 の市区町村)の進捗を表示する。
+ *
+ * 割合と残り時間は、件数ではなくタスクの重み(元の zip のサイズ)で見積もる。
+ * 03・04 は大きいタスクから配るので、件数で見積もると序盤の残り時間が大きく外れるため。
+ * 重みの合計が 0(zip が 1 つもない)なら件数で見積もる。
+ *
+ * ワーカーの出力を進捗行に割り込ませないよう、ワーカーは出したい行を結果として返し、
+ * 本体が log / warn で出す。TTY では進捗行を消してから出し、描き直す。
+ */
+/** ワーカーが本体に返す、出したい行。ワーカーの中で console に出すと進捗行に割り込むため */
+export type WorkerLog = {
+  lines: string[];
+  warnings: string[];
+};
+
+export const emptyWorkerLog = (): WorkerLog => ({ lines: [], warnings: [] });
+
+export class TaskProgress {
+  private done = 0;
+  private doneWeight = 0;
+  private readonly totalWeight: number;
+  private readonly startedAt: number;
+  private lastLineAt: number;
+  private lastBucket = 0;
+  private drawn = false;
+  private lastLabel: string | undefined = undefined;
+  private readonly now: () => number;
+  private readonly lineIntervalMs: number;
+
+  constructor(
+    private readonly weights: readonly number[],
+    /** 件数に添える単位。例: 市区町村 */
+    private readonly unit: string,
+    private readonly out: ProgressOutput,
+    options: TaskProgressOptions = {},
+  ) {
+    this.now = options.now ?? Date.now;
+    this.lineIntervalMs = options.lineIntervalMs ?? 10_000;
+    this.totalWeight = weights.reduce((a, b) => a + b, 0);
+    this.startedAt = this.now();
+    this.lastLineAt = this.startedAt;
+    if (this.out.tty) this.draw();
+  }
+
+  private get total(): number {
+    return this.weights.length;
+  }
+
+  // 0〜1。重みがなければ件数の割合
+  private fraction(): number {
+    if (this.total === 0) return 1;
+    if (this.totalWeight === 0) return this.done / this.total;
+    return this.doneWeight / this.totalWeight;
+  }
+
+  /** タスクが 1 つ終わった。weight は constructor に渡した重みのうち、そのタスクのもの */
+  taskDone(weight: number, label?: string): void {
+    this.done++;
+    this.doneWeight += weight;
+    if (label !== undefined) this.lastLabel = label;
+    this.update();
+  }
+
+  /** 1 行を標準出力に出す。TTY では進捗行を消してから出し、描き直す */
+  log = (line: string): void => {
+    this.around(() => {
+      if (this.out.tty) {
+        this.out.write(`${line}\n`);
+      } else {
+        this.out.writeLine(line);
+      }
+    });
+  };
+
+  /** 警告を標準エラー出力に出す。TTY では進捗行を消してから出し、描き直す */
+  warn = (message: string): void => {
+    this.around(() => this.out.warnLine(message));
+  };
+
+  /** ワーカーが返した行を出す */
+  print(log: WorkerLog): void {
+    for (const line of log.lines) this.log(line);
+    for (const warning of log.warnings) this.warn(warning);
+  }
+
+  /** 進捗行を消し、件数と経過時間をまとめた文字列を返す */
+  finish(): string {
+    if (this.out.tty && this.drawn) this.out.write(CLEAR_LINE);
+    this.drawn = false;
+    return `${this.done} ${this.unit} ${formatDuration(this.now() - this.startedAt)}`;
+  }
+
+  private around(print: () => void): void {
+    if (this.out.tty && this.drawn) {
+      this.out.write(CLEAR_LINE);
+      print();
+      this.draw();
+    } else {
+      print();
+    }
+  }
+
+  private parts() {
+    const elapsedMs = this.now() - this.startedAt;
+    const fraction = this.fraction();
+    const remainingMs = fraction > 0 && fraction < 1 ? (elapsedMs / fraction) * (1 - fraction) : undefined;
+    return {
+      count: `${this.done}/${this.total} ${this.unit} (${Math.floor(fraction * 100)}%)`,
+      elapsed: `経過 ${formatDuration(elapsedMs)}`,
+      remaining: remainingMs === undefined ? undefined : `残り約 ${formatDuration(remainingMs)}`,
+    };
+  }
+
+  private update(): void {
+    if (this.out.tty) {
+      this.draw();
+      return;
+    }
+    const now = this.now();
+    const bucket = Math.floor(this.fraction() * 10);
+    if (bucket > this.lastBucket || this.done === this.total || now - this.lastLineAt >= this.lineIntervalMs) {
+      this.lastBucket = bucket;
+      this.lastLineAt = now;
+      const { count, elapsed, remaining } = this.parts();
+      this.out.writeLine(joinParts([count, elapsed, remaining]));
+    }
+  }
+
+  private draw(): void {
+    if (!this.out.tty) return;
+    this.out.write(`${CLEAR_LINE}${this.fitLine(this.out.columns() - 1)}`);
+    this.drawn = true;
+  }
+
+  // DownloadProgress.fitLine と同じく、端末の幅に収まるまで優先度の低いものから外す
+  private fitLine(maxWidth: number): string {
+    const { count, elapsed, remaining } = this.parts();
+    const permille = Math.floor(this.fraction() * 1000);
+    const bar = formatBar(permille, 1000, BAR_WIDTH);
+    const shortBar = formatBar(permille, 1000, SHORT_BAR_WIDTH);
+    return fitParts([
+      [bar, count, elapsed, remaining, this.lastLabel],
+      [bar, count, elapsed, remaining],
+      [shortBar, count, elapsed, remaining],
+      [shortBar, count, remaining],
+      [count, remaining],
+      [count],
+    ], maxWidth);
+  }
+}
+
+// 候補を前から試し、表示幅が maxWidth に収まる最初の行を返す。どれも収まらなければ最後の候補を切る
+function fitParts(candidates: [string, ...(string | undefined)[]][], maxWidth: number): string {
+  let line = '';
+  for (const parts of candidates) {
+    const [head, ...rest] = parts;
+    const tail = joinParts(rest);
+    line = tail === '' ? head : `${head} ${tail}`;
+    if (displayWidth(line) <= maxWidth) return line;
+  }
+  return truncateToWidth(line, maxWidth);
 }

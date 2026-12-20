@@ -230,6 +230,17 @@ await test.describe('runInWorkerPool', async () => {
     await runInWorkerPool<EchoTask, EchoResult>(ECHO, [{ value: 1 }, { value: 2 }], { workers: 2, onSettled: (r) => { seen.push(r.value); } });
     assert.deepStrictEqual(seen.sort(), [1, 2]);
   });
+
+  // 本体側で、終わったタスクの重みや名前を引けるように、渡したタスクそのものも渡す
+  await test('it passes the task itself to onSettled along with its result', async () => {
+    const tasks: EchoTask[] = [{ value: 1 }, { value: 2 }, { value: 3 }];
+    const pairs: [number, EchoTask][] = [];
+    await runInWorkerPool<EchoTask, EchoResult>(ECHO, tasks, { workers: 2, onSettled: (r, t) => { pairs.push([r.value, t]); } });
+    assert.strictEqual(pairs.length, 3);
+    for (const [value, task] of pairs) {
+      assert.strictEqual(task, tasks[value - 1]);
+    }
+  });
 });
 
 await test.describe('orderTasksBySize', async () => {
