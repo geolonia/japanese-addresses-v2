@@ -50,9 +50,9 @@
   "devDependencies": {
     "@eslint/js": "^9.17.0",
     "@geolonia/japanese-numeral": "^1.0.2",
-    "@tsconfig/node22": "^22.0.0",
+    "@tsconfig/node24": "^24.0.6",
     "@types/geojson": "^7946.0.16",
-    "@types/node": "^22.10.2",
+    "@types/node": "^24.19.5",
     "@types/proj4": "^2.5.5",
     "@types/unzipper": "^0.10.10",
     "csv-parse": "^5.6.0",
@@ -66,7 +66,7 @@
     "shx": "^0.3.4",
     "ts-proto": "^2.6.1",
     "tsx": "^4.19.1",
-    "typescript": "^5.7.3",
+    "typescript": "~6.0.3",
     "typescript-eslint": "^8.19.1",
     "undici": "^7.2.1",
     "unzipper": "^0.12.3"
