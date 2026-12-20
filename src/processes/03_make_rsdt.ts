@@ -184,11 +184,15 @@ export function streamBlkRows(prefCode: string) {
   return mergeRsdtdspBlkData(mainStream, posStream);
 }
 
-// 突き合わせた 1 行を SingleRsdt にする。街区行は住居番号を省略し、代表点は街区の代表点
-function toSingleRsdt({ kind, row }: BlkOrRsdtRow): SingleRsdt {
+// 突き合わせた 1 行を SingleRsdt にする。街区行は住居番号を省略し、代表点は街区の代表点。
+// 街区符号の無い街区(道路方式の町字。全国で 5 件)は照合に使えないので書かない(undefined)
+export function toSingleRsdt({ kind, row }: BlkOrRsdtRow): SingleRsdt | undefined {
+  if (kind === 'blk' && row.blk_num === '') {
+    return undefined;
+  }
   const point = 'rep_srid' in row ? projectABRData(row) : undefined;
   if (kind === 'blk') {
-    return { blk_num: row.blk_num === '' ? undefined : row.blk_num, point };
+    return { blk_num: row.blk_num, point };
   }
   return {
     blk_num: row.blk_num === '' ? undefined : row.blk_num,
@@ -231,6 +235,10 @@ export async function processRsdtPref(
   let currentRsdtList: SingleRsdt[] = [];
   let currentMachiAza: MachiAzaData | undefined = undefined;
   for await (const merged of rawData) {
+    const rsdt = toSingleRsdt(merged);
+    if (!rsdt) {
+      continue;
+    }
     const raw = merged.row;
     const ma = machiAzaDataByCode.get(`${raw.lg_code}|${raw.machiaza_id}`);
     if (!ma) {
@@ -259,7 +267,7 @@ export async function processRsdtPref(
       currentMachiAza = ma;
     }
 
-    currentRsdtList.push(toSingleRsdt(merged));
+    currentRsdtList.push(rsdt);
   }
   if (currentMachiAza && currentRsdtList.length > 0) {
     apiData.push({

@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
-import main, { processRsdtPref, streamBlkRows, streamRsdtRows } from './03_make_rsdt.js';
+import main, { processRsdtPref, streamBlkRows, streamRsdtRows, toSingleRsdt } from './03_make_rsdt.js';
 import { getRangesFromCSV } from './10_refresh_csv_ranges.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
 
@@ -28,6 +28,27 @@ async function sectionLines(file: string, name: string): Promise<string[]> {
   const txt = await fs.readFile(file);
   return txt.subarray(header.offset, header.offset + header.length).toString('utf8').split('\n').filter((l) => l !== '');
 }
+
+await test.describe('toSingleRsdt', async () => {
+  const base = { lg_code: '016071', machiaza_id: '0025000', blk_id: '000' };
+
+  await test('街区行は住居番号を省略し、街区符号だけを持つ', () => {
+    assert.deepStrictEqual(toSingleRsdt({ kind: 'blk', row: { ...base, blk_id: '003', blk_num: '3' } }), { blk_num: '3', point: undefined });
+  });
+
+  // 道路方式の町字(例: 北海道浦河町栄丘西通)は、街区符号の無い街区が 1 つだけある(全国で 5 件)。
+  // 照合に使えない行になるので書かない
+  await test('街区符号の無い街区は書かない(undefined)', () => {
+    assert.equal(toSingleRsdt({ kind: 'blk', row: { ...base, blk_num: '' } }), undefined);
+  });
+
+  await test('街区符号の無い住居は、今と同じく書く', () => {
+    assert.deepStrictEqual(
+      toSingleRsdt({ kind: 'rsdt', row: { ...base, rsdt_id: '001', rsdt2_id: '', blk_num: '', rsdt_num: '12', rsdt_num2: '' } }),
+      { blk_num: undefined, rsdt_num: '12', rsdt_num2: undefined, point: undefined },
+    );
+  });
+});
 
 // 131024(中央区)は、住居が無く街区だけある町字(浜離宮庭園)を含めるために入れている。
 // マニフェストの lgCodes と設定は一致している必要があるので、両方を同じ設定で読む
