@@ -8,7 +8,7 @@ import mainMachiAza from './02_make_machi_aza.js';
 import mainRsdt from './03_make_rsdt.js';
 import mainChiban from './04_make_chiban.js';
 import mainRanges from './10_refresh_csv_ranges.js';
-import main, { countRowsInRange } from './99_create_stats.js';
+import main, { countRowsInRange, countRsdtRowsInRange } from './99_create_stats.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
 
 await test.describe('countRowsInRange', async () => {
@@ -33,6 +33,29 @@ await test.describe('countRowsInRange', async () => {
   await test('it counts nothing for a section with only the two header lines', () => {
     const only = Buffer.from('地番,葵町\nprc_num1,prc_num2,prc_num3,lng,lat\n', 'utf8');
     assert.deepStrictEqual(countRowsInRange(only, 0, only.length), [0, 0]);
+  });
+});
+
+await test.describe('countRsdtRowsInRange', async () => {
+  // rsdt_num(2 列目)が空の行は街区行
+  const section = Buffer.from([
+    '住居表示,白山一丁目',
+    'blk_num,rsdt_num,rsdt_num2,lng,lat',
+    '1,,,139.7,35.7',
+    '1,1,,139.7,35.7',
+    '1,2,,,',
+    '2,,,,',
+    '',
+  ].join('\n'), 'utf8');
+
+  await test('it counts the residence rows and the block rows separately', () => {
+    assert.deepStrictEqual(countRsdtRowsInRange(section, 0, section.length), { rsdt: 2, rsdtWithPos: 1, blk: 2, blkWithPos: 1 });
+  });
+
+  await test('it counts only the rows in the range', () => {
+    const prefix = Buffer.from('X'.repeat(10), 'utf8');
+    const buf = Buffer.concat([prefix, section, Buffer.from('3,,,139.7,35.7\n', 'utf8')]);
+    assert.deepStrictEqual(countRsdtRowsInRange(buf, prefix.length, section.length), { rsdt: 2, rsdtWithPos: 1, blk: 2, blkWithPos: 1 });
   });
 });
 
@@ -73,6 +96,8 @@ await test.describe('with filter for 302015 (和歌山県和歌山市)', async (
       machiAzaWithChibanAndRsdtCount: 116,
       rsdtCount: 34016,
       rsdtWithPosCount: 34016,
+      blkCount: 0,
+      blkWithPosCount: 0,
       chibanCount: 367519,
       chibanWithPosCount: 117836,
     }, null, 2));
