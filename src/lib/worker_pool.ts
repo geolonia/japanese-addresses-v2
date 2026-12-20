@@ -1,4 +1,5 @@
 import os from 'node:os';
+import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { Piscina } from 'piscina';
 
 const BYTES_PER_WORKER = 1.5 * 1024 ** 3;
@@ -77,25 +78,72 @@ export async function runWithConcurrency<T>(
   }
 }
 
-export type WorkerPoolOptions<T, R> = {
+export type WorkerPoolOptions<T, R, M = never> = {
   /** 省略時は resolveWorkerCount(process.env.ABR_WORKERS) */
   workers?: number;
-  /** タスクが成功するたびに、その結果とタスクで呼ぶ */
+  /** タスクが成功するたびに、その結果とタスクで呼ぶ。そのタスクの onMessage をすべて呼んだ後に呼ぶ */
   onSettled?: (result: R, task: T) => void;
+  /**
+   * 渡すと、ワーカーがタスクの途中で送ったメッセージを受け取る。
+   * ワーカーのモジュールは default export を withPort で包むこと
+   */
+  onMessage?: (message: M, task: T) => void;
 };
+
+// ワーカーとの間のポートで送るもの。end はそのタスクの最後のメッセージ
+type PortMessage<M> = { message: M } | { end: true };
+
+/** withPort で包んだワーカーが受け取るタスク */
+export type TaskWithPort<T> = T & { port?: MessagePort };
+
+/**
+ * ワーカーの default export を包み、タスクの途中で本体の onMessage にメッセージを送れるようにする。
+ * ポートのメッセージとタスクの結果は別の経路で届き、順番が保証されないため、
+ * 最後に end を送り、本体はそれを受け取ってからタスクを終えたことにする。
+ * ポートなしで呼ばれた(onMessage を渡さなかった)ときは、send は何もしない。
+ */
+export function withPort<T, R, M>(
+  fn: (task: T, send: (message: M) => void) => Promise<R>,
+): (task: TaskWithPort<T>) => Promise<R> {
+  return async (task) => {
+    const { port, ...rest } = task;
+    const send = (message: M) => { port?.postMessage({ message } satisfies PortMessage<M>); };
+    try {
+      return await fn(rest as T, send);
+    } finally {
+      port?.postMessage({ end: true } satisfies PortMessage<M>);
+      port?.close();
+    }
+  };
+}
+
+// タスク 1 つ分のポートを作る。ended は end を受け取ると解ける
+function openTaskPort<T, M>(task: T, onMessage: (message: M, task: T) => void) {
+  const { port1, port2 } = new MessageChannel();
+  const ended = new Promise<void>((resolve) => {
+    port1.on('message', (data: PortMessage<M>) => {
+      if ('end' in data) {
+        resolve();
+      } else {
+        onMessage(data.message, task);
+      }
+    });
+  });
+  return { workerPort: port2, ended, close: () => port1.close() };
+}
 
 // tasks を worker_threads のプールで実行し、結果を tasks と同じ順で返す。
 // workerUrl のモジュールの default export が 1 タスクを受け取って結果を返す。
 // プールは呼び出しのたびに作って最後に壊す。ワーカーは作った時点の process.env を持つため
 // (テストは CACHE_DIR や SETTINGS_JSON を実行中に書き換える)、モジュールの読み込み時には作らない。
 // 1 つでも失敗したら、以降のタスクは起動せず、実行中のタスクを待ってから最初の例外を投げる。
-export async function runInWorkerPool<T, R>(
+export async function runInWorkerPool<T, R, M = never>(
   workerUrl: URL,
   tasks: readonly T[],
-  opts: WorkerPoolOptions<T, R> = {},
+  opts: WorkerPoolOptions<T, R, M> = {},
 ): Promise<R[]> {
   const workers = poolSize(opts.workers ?? resolveWorkerCount(process.env.ABR_WORKERS), tasks.length);
-  const pool = new Piscina<T, R>({
+  const pool = new Piscina<TaskWithPort<T>, R>({
     filename: workerUrl.href,
     minThreads: workers,
     maxThreads: workers,
@@ -106,7 +154,19 @@ export async function runInWorkerPool<T, R>(
       tasks.map((task, index) => ({ task, index })),
       workers,
       async ({ task, index }) => {
-        const result = await pool.run(task);
+        let result: R;
+        if (opts.onMessage) {
+          const port = openTaskPort(task, opts.onMessage);
+          try {
+            result = await pool.run({ ...task, port: port.workerPort }, { transferList: [port.workerPort] });
+            // 失敗したときは待たない。スレッドごと落ちると end が来ないため
+            await port.ended;
+          } finally {
+            port.close();
+          }
+        } else {
+          result = await pool.run(task as TaskWithPort<T>);
+        }
         results[index] = result;
         opts.onSettled?.(result, task);
       },

@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { defaultWorkerCount, orderTasksBySize, poolSize, resolveWorkerCount, runInWorkerPool, runWithConcurrency } from './worker_pool.js';
 import type { EchoResult, EchoTask } from './worker_pool_echo.test_worker.js';
+import type { MessagesTask } from './worker_pool_messages.test_worker.js';
 
 const DEFAULT = defaultWorkerCount(os.availableParallelism(), os.totalmem());
 const ECHO = new URL('./worker_pool_echo.test_worker.ts', import.meta.url);
@@ -240,6 +241,41 @@ await test.describe('runInWorkerPool', async () => {
     for (const [value, task] of pairs) {
       assert.strictEqual(task, tasks[value - 1]);
     }
+  });
+});
+
+await test.describe('runInWorkerPool with onMessage', async () => {
+  const MESSAGES = new URL('./worker_pool_messages.test_worker.ts', import.meta.url);
+
+  // ポートのメッセージと結果は別の経路で届くので、end を待たないと onSettled の後に届くことがある
+  await test('it delivers every message of a task before calling onSettled for it', async () => {
+    const tasks: MessagesTask[] = Array.from({ length: 6 }, (_, id) => ({ id, count: 50 }));
+    const received = new Map<number, number>();
+    const settledWith: number[] = [];
+    const results = await runInWorkerPool<MessagesTask, number, string>(MESSAGES, tasks, {
+      workers: 3,
+      onMessage: (message, task) => {
+        assert.ok(message.startsWith(`${task.id}-`));
+        received.set(task.id, (received.get(task.id) ?? 0) + 1);
+      },
+      onSettled: (result, task) => {
+        assert.strictEqual(result, task.id);
+        settledWith.push(received.get(task.id) ?? 0);
+      },
+    });
+    assert.deepStrictEqual(results, [0, 1, 2, 3, 4, 5]);
+    assert.deepStrictEqual(settledWith, [50, 50, 50, 50, 50, 50]);
+  });
+
+  // 失敗したときは end を待たない(スレッドごと落ちると end が来ない)ので、届いたメッセージの数は問わない
+  await test('it rejects with the worker error', async () => {
+    await assert.rejects(
+      runInWorkerPool<MessagesTask, number, string>(MESSAGES, [{ id: 7, count: 2, fail: true }], {
+        workers: 1,
+        onMessage: () => {},
+      }),
+      /task 7 failed/,
+    );
   });
 });
 

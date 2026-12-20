@@ -266,7 +266,8 @@ export const emptyWorkerLog = (): WorkerLog => ({ lines: [], warnings: [] });
 export class TaskProgress {
   private done = 0;
   private doneWeight = 0;
-  private readonly totalWeight: number;
+  private total: number;
+  private totalWeight: number;
   private readonly startedAt: number;
   private lastLineAt: number;
   private lastBucket = 0;
@@ -276,7 +277,7 @@ export class TaskProgress {
   private readonly lineIntervalMs: number;
 
   constructor(
-    private readonly weights: readonly number[],
+    weights: readonly number[],
     /** 件数に添える単位。例: 市区町村 */
     private readonly unit: string,
     private readonly out: ProgressOutput,
@@ -284,14 +285,11 @@ export class TaskProgress {
   ) {
     this.now = options.now ?? Date.now;
     this.lineIntervalMs = options.lineIntervalMs ?? 10_000;
+    this.total = weights.length;
     this.totalWeight = weights.reduce((a, b) => a + b, 0);
     this.startedAt = this.now();
     this.lastLineAt = this.startedAt;
     if (this.out.tty) this.draw();
-  }
-
-  private get total(): number {
-    return this.weights.length;
   }
 
   // 0〜1。重みがなければ件数の割合
@@ -306,6 +304,26 @@ export class TaskProgress {
     this.done++;
     this.doneWeight += weight;
     if (label !== undefined) this.lastLabel = label;
+    this.update();
+  }
+
+  /**
+   * 最初に見込んだより多くのタスクがあったときに、分母を増やす(03 で、住居表示フラグのない町字だけの
+   * 市区町村に住居表示のデータがあったときなど)
+   */
+  extend(count: number, weight: number): void {
+    this.total += count;
+    this.totalWeight += weight;
+  }
+
+  /**
+   * 見込んだタスクのうち、実際には無かった分をまとめて済みにする(03 で、住居表示フラグはあるのに
+   * データのない市区町村など)。行は描き直すが、名前は変えない
+   */
+  skip(count: number, weight: number): void {
+    if (count <= 0) return;
+    this.done += count;
+    this.doneWeight += weight;
     this.update();
   }
 

@@ -215,3 +215,17 @@ for (const columns of [76, 50, 30, 12]) {
     }
   });
 }
+
+await test('TaskProgress は extend で分母を増やし、skip で見込んだ分をまとめて済みにする', () => {
+  const { out, lines } = lineOutput();
+  const p = new TaskProgress([10, 10], '市区町村', out, { now: () => 0, lineIntervalMs: 0 });
+  p.extend(1, 0);
+  p.taskDone(0, '見込みになかった市');
+  assert.match(lines.at(-1)!, /^1\/3 市区町村 \(0%\)/);
+  p.taskDone(10, '見込んだ市');
+  assert.match(lines.at(-1)!, /^2\/3 市区町村 \(50%\)/);
+  p.skip(1, 10);
+  assert.match(lines.at(-1)!, /^3\/3 市区町村 \(100%\)/);
+  p.skip(0, 0); // 何もしない
+  assert.equal(lines.length, 3);
+});

@@ -9,8 +9,7 @@ import { rawToMachiAza } from './02_machi_aza.js';
 import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
 import { cachedFilePath } from '../lib/abr_cache.js';
 import { findManifestFile, loadManifest, prefCodesInManifest } from '../lib/manifest.js';
-import { emptyWorkerLog, stdoutProgressOutput, TaskProgress, type WorkerLog } from '../lib/progress.js';
-import { prefectureNameCodes } from '../lib/prefecture_name_codes.js';
+import { stdoutProgressOutput, TaskProgress } from '../lib/progress.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
 // const HEADER_PBF_CHUNK_SIZE = 8_192;
@@ -156,14 +155,18 @@ async function outputRsdtData(outDir: string, outFilename: string, apiData: Rsdt
   return `${outFilename}-住居表示: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の住居表示を出力した`;
 }
 
-// 進捗行に添える都道府県名
-function prefectureName(prefCode: string): string {
-  return Object.keys(prefectureNameCodes).find((name) => prefectureNameCodes[name] === prefCode) ?? prefCode;
-}
-
 export type RsdtPrefTask = {
   prefCode: string;
   outDir: string;
+};
+
+/** ワーカーが市区町村の -住居表示.txt を 1 つ書くたびに本体へ送るもの */
+export type RsdtCityDone = {
+  lgCode: string;
+  /** 進捗行に添える名前。例: 東京都文京区 */
+  name: string;
+  /** 出力した旨の 1 行 */
+  line: string;
 };
 
 // 都道府県 1 つ分の住居表示と位置参照を結合した行
@@ -174,12 +177,15 @@ export function streamRsdtRows(prefCode: string) {
 }
 
 // 都道府県 1 つ分の住居表示を、市区町村ごとの -住居表示.txt に書き出す
-// 町字はその都道府県の町字マスター(lgCodes で絞った行)から引く。出したい行は返して、本体が出す
-export async function processRsdtPref({ prefCode, outDir }: RsdtPrefTask): Promise<WorkerLog> {
-  const log = emptyWorkerLog();
+// 町字はその都道府県の町字マスター(lgCodes で絞った行)から引く。
+// 市区町村を 1 つ書くたびに onCity を呼ぶ(ワーカーでは本体に送り、本体が進捗と行を出す)
+export async function processRsdtPref(
+  { prefCode, outDir }: RsdtPrefTask,
+  onCity: (done: RsdtCityDone) => void = () => {},
+): Promise<void> {
   const machiAzaRows = await parseCSVForKey<MachiAzaData>('town', { prefCode });
   if (machiAzaRows.length === 0) {
-    return log;
+    return;
   }
   const machiAzaDataByCode = new Map(machiAzaRows.map((city) => [
     `${city.lg_code}|${city.machiaza_id}`,
@@ -189,6 +195,11 @@ export async function processRsdtPref({ prefCode, outDir }: RsdtPrefTask): Promi
   const rawData = streamRsdtRows(prefCode);
 
   let lastOutPath: string | undefined = undefined;
+  let lastMachiAza: MachiAzaData | undefined = undefined;
+  const flush = async (ma: MachiAzaData, outPath: string, data: RsdtApi) => {
+    const line = await outputRsdtData(outDir, outPath, data);
+    onCity({ lgCode: ma.lg_code, name: `${ma.pref}${ma.county}${ma.city}${ma.ward}`, line });
+  };
 
   let apiData: RsdtApi = [];
   let currentRsdtList: SingleRsdt[] = [];
@@ -210,11 +221,12 @@ export async function processRsdtPref({ prefCode, outDir }: RsdtPrefTask): Promi
       currentRsdtList = [];
     }
     if (lastOutPath !== thisOutPath && lastOutPath !== undefined) {
-      log.lines.push(await outputRsdtData(outDir, lastOutPath, apiData));
+      await flush(lastMachiAza!, lastOutPath, apiData);
       apiData = [];
     }
     if (lastOutPath !== thisOutPath) {
       lastOutPath = thisOutPath;
+      lastMachiAza = ma;
     }
     if (!currentMachiAza) {
       currentMachiAza = ma;
@@ -234,9 +246,20 @@ export async function processRsdtPref({ prefCode, outDir }: RsdtPrefTask): Promi
     });
   }
   if (lastOutPath) {
-    log.lines.push(await outputRsdtData(outDir, lastOutPath, apiData));
+    await flush(lastMachiAza!, lastOutPath, apiData);
   }
-  return log;
+}
+
+// 住居表示の .txt が出ると見込む市区町村。住居表示フラグ(rsdt_addr_flg)が 0 でない町字を持つ市区町村。
+// フラグとデータは食い違うことがあるので、進捗の分母の見込みにだけ使う
+async function expectedRsdtCities(prefCode: string): Promise<Set<string>> {
+  const cities = new Set<string>();
+  for await (const ma of streamCSVForKey<MachiAzaData>('town', { prefCode }, ['lg_code', 'rsdt_addr_flg'])) {
+    if (ma.rsdt_addr_flg !== '0' && ma.rsdt_addr_flg !== '') {
+      cities.add(ma.lg_code);
+    }
+  }
+  return cities;
 }
 
 async function main(argv: string[]) {
@@ -258,17 +281,43 @@ async function main(argv: string[]) {
     }
   };
   const orderedTasks = orderTasksBySize(tasks, zipSize);
-  const weights = new Map(orderedTasks.map((task) => [task, zipSize(task)]));
-  const progress = new TaskProgress([...weights.values()], '都道府県', stdoutProgressOutput());
+
+  // 進捗は市区町村で数える。都道府県の zip のサイズを、見込んだ市区町村で等分して重みにする
+  console.log('事前準備: 町字データを取得中...');
+  const plans = new Map<RsdtPrefTask, { expected: Set<string>; cityWeight: number; seen: Set<string> }>();
+  const weights: number[] = [];
+  for (const task of orderedTasks) {
+    const expected = await expectedRsdtCities(task.prefCode);
+    const cityWeight = expected.size === 0 ? 0 : zipSize(task) / expected.size;
+    plans.set(task, { expected, cityWeight, seen: new Set() });
+    for (let i = 0; i < expected.size; i++) weights.push(cityWeight);
+  }
+  console.log(`事前準備: 町字データを取得しました (${orderedTasks.length} 都道府県)`);
+
+  const progress = new TaskProgress(weights, '市区町村', stdoutProgressOutput());
   let summary: string;
   try {
-    await runInWorkerPool<RsdtPrefTask, WorkerLog>(
+    await runInWorkerPool<RsdtPrefTask, void, RsdtCityDone>(
       new URL('./03_rsdt_worker.ts', import.meta.url),
       orderedTasks,
       {
-        onSettled: (log, task) => {
-          progress.print(log);
-          progress.taskDone(weights.get(task) ?? 0, prefectureName(task.prefCode));
+        onMessage: ({ lgCode, name, line }, task) => {
+          const plan = plans.get(task)!;
+          plan.seen.add(lgCode);
+          progress.log(line);
+          if (plan.expected.has(lgCode)) {
+            progress.taskDone(plan.cityWeight, name);
+          } else {
+            // フラグからは見込めなかった市区町村
+            progress.extend(1, 0);
+            progress.taskDone(0, name);
+          }
+        },
+        // 見込んだのに .txt が出なかった市区町村を、都道府県が終わった時点で済みにする
+        onSettled: (_, task) => {
+          const plan = plans.get(task)!;
+          const missing = [...plan.expected].filter((lgCode) => !plan.seen.has(lgCode)).length;
+          progress.skip(missing, missing * plan.cityWeight);
         },
       },
     );
