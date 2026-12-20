@@ -129,4 +129,43 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
       '実データを持たない町字に強制設定した rsdt: 1 は、step 11 により to_false 補正され undefined に戻るはず',
     );
   });
+
+  // フィクスチャには「町字マスターで混在(2)かつ住居表示データがある」町字が無いので、
+  // 02 の出力を書き換えて、11 が 2 をどう扱うかを確かめる
+  await test('it keeps a mixed (2) flag on a town with real data and clears it on a town without', async (t) => {
+    const outDir = './out/api_hamura_mixed';
+    await fs.rm(outDir, { recursive: true, force: true });
+    await mainPrefCity(['', '', outDir]);
+    await mainMachiAza(['', '', outDir]);
+    await mainRsdt(['', '', outDir]);
+    await mainRefreshRanges(['', '', outDir]);
+
+    const jsonPath = `${outDir}/ja/東京都/羽村市.json`;
+    const rsdtHeader = await getRangesFromCSV(`${outDir}/ja/東京都/羽村市-住居表示.txt`);
+    assert(rsdtHeader);
+    const rsdtNameSet = new Set(rsdtHeader.map((h) => h.name));
+
+    const api = JSON.parse(await fs.readFile(jsonPath, 'utf-8')) as MachiAzaApi;
+    // 双葉町一丁目(0002001)は -住居表示.txt に実データがある
+    const withData = api.data.find((ma) => ma.machiaza_id === '0002001');
+    const withoutData = api.data.find((ma) => ma.machiaza_id !== '0004001' && !rsdtNameSet.has(machiAzaName(ma)));
+    assert(withData && rsdtNameSet.has(machiAzaName(withData)), '実データのある双葉町一丁目が見つからない(サニティチェック)');
+    assert(withoutData, '実データを持たない町字が見つからない(サニティチェック)');
+    withData.rsdt = 2;
+    withoutData.rsdt = 2;
+    await fs.writeFile(jsonPath, JSON.stringify(api));
+
+    const log = t.mock.method(console, 'log', () => {});
+    try {
+      await main(['', '', outDir]);
+    } finally {
+      log.mock.restore();
+    }
+    const lines = log.mock.calls.map((c) => String(c.arguments[0]));
+    assert(lines.includes('全国: true化 0 件 / false化 1 件'), lines.join('\n'));
+
+    const after = JSON.parse(await fs.readFile(jsonPath, 'utf-8')) as MachiAzaApi;
+    assert.strictEqual(after.data.find((ma) => ma.machiaza_id === withData.machiaza_id)?.rsdt, 2, '実データがある 2 はそのまま');
+    assert.strictEqual(after.data.find((ma) => ma.machiaza_id === withoutData.machiaza_id)?.rsdt, undefined, '実データが無い 2 は消える');
+  });
 });
