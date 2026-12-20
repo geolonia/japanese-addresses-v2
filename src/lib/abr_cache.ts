@@ -36,7 +36,18 @@ export async function isCacheFresh(relPath: string, lastModified: string): Promi
 // 同じディレクトリの一時ファイルに書いてから rename するので、
 // 途中で失敗しても正式な名前の不完全なファイルは残らない。
 // 戻り値は実際に保存したファイル日時(toISOString() の形)。
-export async function downloadToCache(url: string, relPath: string, feedLastModified: string): Promise<{ lastModified: string }> {
+// onBytes は受け取ったバイト数を進捗表示に知らせ、warn は警告の出し先を変える(既定は console.warn)。
+export type DownloadOptions = {
+  onBytes?: (bytes: number) => void;
+  warn?: (message: string) => void;
+};
+
+export async function downloadToCache(
+  url: string,
+  relPath: string,
+  feedLastModified: string,
+  { onBytes, warn = console.warn }: DownloadOptions = {},
+): Promise<{ lastModified: string }> {
   const finalPath = cachedFilePath(relPath);
   const tmpPath = `${finalPath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   await fs.promises.mkdir(path.dirname(finalPath), { recursive: true });
@@ -53,19 +64,25 @@ export async function downloadToCache(url: string, relPath: string, feedLastModi
     const feedMs = Date.parse(feedLastModified);
     let savedMs: number;
     if (Number.isNaN(headerMs)) {
-      console.warn(`Last-Modified がないため、フィードの最終更新日を使います: ${url}`);
+      warn(`Last-Modified がないため、フィードの最終更新日を使います: ${url}`);
       savedMs = feedMs;
     } else {
       savedMs = headerMs;
       if (toSeconds(headerMs) !== toSeconds(feedMs)) {
-        console.warn(`Last-Modified (${new Date(headerMs).toISOString()}) がフィードの最終更新日 (${feedLastModified}) と異なります: ${url}`);
+        warn(`Last-Modified (${new Date(headerMs).toISOString()}) がフィードの最終更新日 (${feedLastModified}) と異なります: ${url}`);
       }
     }
     if (Number.isNaN(savedMs)) {
       throw new Error(`No valid last modified date for ${url}`);
     }
 
-    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(tmpPath));
+    const countBytes = async function* (source: AsyncIterable<Buffer>) {
+      for await (const chunk of source) {
+        onBytes?.(chunk.length);
+        yield chunk;
+      }
+    };
+    await pipeline(Readable.fromWeb(res.body), countBytes, fs.createWriteStream(tmpPath));
     const date = new Date(savedMs);
     await fs.promises.utimes(tmpPath, date, date);
     await fs.promises.rename(tmpPath, finalPath);

@@ -76,6 +76,24 @@ await test('Last-Modified がフィードと違うときは、受け取った値
   });
 });
 
+await test('onBytes に受け取ったバイト数を知らせ、warn を渡すと警告はそちらに出る', async () => {
+  createTempCacheDir('abr_cache_options');
+  await withMockAgent(async (agent) => {
+    mockCity(agent, 200, { 'last-modified': LM });
+    let bytes = 0;
+    const warned: string[] = [];
+    const warnings = await withCapturedWarnings(async () => {
+      await downloadToCache(URL_CITY, REL, '2026-12-16T00:00:00.000Z', {
+        onBytes: (n) => { bytes += n; },
+        warn: (m) => { warned.push(m); },
+      });
+    });
+    assert.equal(bytes, 'zip'.length);
+    assert.equal(warned.length, 1);
+    assert.deepEqual(warnings, []);
+  });
+});
+
 await test('HTTP 404 ではエラーになり、正式な名前のファイルも一時ファイルも残らない', async () => {
   createTempCacheDir('abr_cache_404');
   await withMockAgent(async (agent) => {

@@ -127,6 +127,12 @@ await test('キャッシュが空なら全件をダウンロードし、ファ�
     const logs = await runMain(['131016']);
     agent.assertNoPendingInterceptors();
     assert.ok(logs.some((l) => /新規: 11 件 \/ 取り直し: 0 件 \/ 最新: 0 件/.test(l)), logs.join('\n'));
+    // 段階の区切りと、TTY でないときの進捗行
+    assert.ok(logs.includes('フィードを取得しています'), logs.join('\n'));
+    assert.ok(logs.some((l) => /^町字マスター\(全国\)を取得しました \(1 件 /.test(l)), logs.join('\n'));
+    assert.ok(logs.includes('対象 11 件: 新規 11 / 取り直し 0 / 最新 0 → 10 件をダウンロードします'), logs.join('\n'));
+    assert.ok(logs.some((l) => /^10\/10 件 \(100%\)/.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /^ダウンロードが終わりました \(10 件 /.test(l)), logs.join('\n'));
   });
   const manifest = readManifest();
   assert.equal(manifest.files.length, PATHS_131016.length);
@@ -150,6 +156,9 @@ await test('ファイル日時が最終更新日と一致する zip には通信
     const logs = await runMain(['131016']);
     agent.assertNoPendingInterceptors();
     assert.ok(logs.some((l) => /新規: 0 件 \/ 取り直し: 0 件 \/ 最新: 11 件/.test(l)), logs.join('\n'));
+    assert.ok(logs.includes('町字マスター(全国)は最新です'), logs.join('\n'));
+    assert.ok(logs.includes('対象 11 件: 新規 0 / 取り直し 0 / 最新 11 → 0 件をダウンロードします'), logs.join('\n'));
+    assert.ok(!logs.some((l) => /ダウンロードが終わりました/.test(l)), logs.join('\n'));
   });
   const manifest = readManifest();
   assert.deepEqual(manifest.files.map((f) => f.path), [...PATHS_131016].sort());
