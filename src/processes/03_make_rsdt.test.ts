@@ -6,7 +6,9 @@ import main, { processRsdtPref, streamRsdtRows } from './03_make_rsdt.js';
 import { getRangesFromCSV } from './10_refresh_csv_ranges.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
 
-await test.describe('with filter for 131059 (東京都文京区)', async () => {
+// 131024(中央区)は、住居が無く街区だけある町字(浜離宮庭園)を含めるために入れている。
+// マニフェストの lgCodes と設定は一致している必要があるので、両方を同じ設定で読む
+await test.describe('with filter for 131059 (東京都文京区) and 131024 (東京都中央区)', async () => {
   // 比較の期待値は 1 ワーカーの main の出力。ほかのテストの出力に頼らず、単独でも動くように
   // 最初に呼んだテストで 1 回だけ作る
   const EXPECTED_DIR = './out/api_tokyo_bunkyo_w1';
@@ -26,7 +28,7 @@ await test.describe('with filter for 131059 (東京都文京区)', async () => {
 
   test.before(() => {
     setupFixtureCache('processes_03_make_rsdt');
-    process.env.SETTINGS_JSON = JSON.stringify({ lgCodes: ['131059'] });
+    process.env.SETTINGS_JSON = JSON.stringify({ lgCodes: ['131059', '131024'] });
   });
 
   test.after(() => {

@@ -78,7 +78,7 @@ await test.describe('with filter for 302015 (和歌山県和歌山市)', async (
     assert.equal(city.meta.updated, ja.meta.updated);
     assert.equal(city.meta.built, ja.meta.built);
     const expected = computeSourceVersion(manifest.files.filter((f) =>
-      (['town', 'town_pos', 'rsdt', 'rsdt_pos'].includes(f.key) && f.pref_code === '30') ||
+      (['town', 'town_pos', 'rsdt', 'rsdt_pos', 'blk', 'blk_pos'].includes(f.key) && f.pref_code === '30') ||
       (['parcel', 'parcel_pos'].includes(f.key) && f.lg_code === '302015')));
     assert.deepEqual(city.meta.source, expected);
     assert.deepEqual(Object.keys(city.meta), ['updated', 'built', 'source']);
