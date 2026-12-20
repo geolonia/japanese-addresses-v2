@@ -47,12 +47,12 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: 'npm'
 
-      # Node 22 同梱の npm は 10.9.x で、package.json の allowScripts を解釈しない。
-      # npm 11 の engines は ^20.17.0 || >=22.9.0 で .tool-versions の 22.9.0 を満たすため、
-      # Node は 22 のまま npm だけ上げる。npm 12 は Node 22.22.2 以降を要求するので上げない。
+      # Node に同梱される npm の版は、setup-node がツールキャッシュから選ぶ 24.x の版で変わる。
+      # 下の --strict-allow-scripts が効く版を確実に使うため、npm は別に固定する。
+      # .tool-versions の Node 24.24.0 に同梱される 11.21.3 にそろえる。
       #
       # バージョンは完全固定する。範囲指定にすると実行時点の最新版が入り、
       # この dist をそのまま publish ジョブが provenance 付きで公開するため、
@@ -62,7 +62,7 @@ jobs:
       # 11.5.1 まで下げると下の --strict-allow-scripts が無効化され、
       # 未登録の install スクリプトが素通りする。
       - name: npm を固定バージョンにする
-        run: npm i -g npm@11.19.1
+        run: npm i -g npm@11.21.3
 
       # --strict-allow-scripts は allowScripts 未登録の install スクリプトを
       # 実行せずに失敗させる。ここで作った dist はそのまま publish ジョブが公開するため、
@@ -113,7 +113,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           # Node.js 24.x が同梱する npm は、OIDC 公開に必要な 11.5.1 以降を満たす。
-          # 22.x 同梱の npm (10.9.x) は満たさないため、このジョブに限り 24.x を使う。
+          # このジョブは npm を固定する build ジョブと違い、同梱の npm をそのまま使う。
           # setup-node は v7 でダミーの NODE_AUTH_TOKEN を export しなくなった。
           # これが OIDC 公開の前提なので、v6 以下に戻さないこと。
           node-version: 24.x
