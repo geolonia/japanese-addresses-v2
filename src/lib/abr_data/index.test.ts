@@ -6,10 +6,12 @@ import * as index from './index.js';
 // mergeDataLeftJoin は mode 引数で、右側に同じキーが複数あるときの扱いが変わる。
 //   'all'  → 一致する右側の行それぞれについて 1 行ずつ出す(以前の SQLite の LEFT JOIN と同じ。02/03 が使う)
 //   'last' → 右側の後の行だけを使う(04 が使う)
+//   'first' → 右側の最初の行だけを使う(03 の街区の位置参照が使う)
 // 右側のキーが一意なら結果は同じなので、同じケースを両方で検証する。
 const JOIN_PATHS = [
   { label: "mode 'all'", memory: 'all' },
   { label: "mode 'last'", memory: 'last' },
+  { label: "mode 'first'", memory: 'first' },
 ] as const;
 
 await describe('abr_data/index', async () => {
@@ -168,6 +170,14 @@ await describe('abr_data/index', async () => {
         const res = await Array.fromAsync(index.mergeDataLeftJoin(left(), right(), ['id'], 'last'));
         assert.deepStrictEqual(res, [
           { id: 1, name: 'Alice', age: 20 },
+          { id: 2, name: 'Bob', age: 30 },
+        ]);
+      });
+
+      await test("mode 'first' uses the first matching right row", async () => {
+        const res = await Array.fromAsync(index.mergeDataLeftJoin(left(), right(), ['id'], 'first'));
+        assert.deepStrictEqual(res, [
+          { id: 1, name: 'Alice', age: 10 },
           { id: 2, name: 'Bob', age: 30 },
         ]);
       });

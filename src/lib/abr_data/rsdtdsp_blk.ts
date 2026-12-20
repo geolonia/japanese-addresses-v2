@@ -103,8 +103,9 @@ export function mergeRsdtdspBlkData(
   rsdtdspBlkData: AsyncIterableIterator<RsdtdspBlkColumns>,
   rsdtdspBlkPosData: AsyncIterableIterator<RsdtdspBlkPosColumns>
 ): AsyncIterableIterator<RsdtdspBlkDataWithPos> {
-  // キーに重複は無いが、住居と同じ 'all' にそろえる
-  return mergeDataLeftJoin(rsdtdspBlkData, rsdtdspBlkPosData, ["lg_code", "machiaza_id", "blk_id"], "all");
+  // 位置参照には、同じ街区に代表点が複数あることがある(全国で 190,910 街区。違うのは rep_lon と rep_lat だけ)。
+  // 街区行は 1 つの街区につき 1 行にしたいので、CSV で最初に出てくる代表点を使う
+  return mergeDataLeftJoin(rsdtdspBlkData, rsdtdspBlkPosData, ["lg_code", "machiaza_id", "blk_id"], "first");
 }
 
 export type BlkOrRsdtRow =

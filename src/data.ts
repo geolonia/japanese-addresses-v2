@@ -171,11 +171,16 @@ export function machiAzaName(machiAza: SingleMachiAza): string {
  */
 export type MachiAzaApi = Api<SingleMachiAza[]>;
 
+/**
+ * 住居表示の 1 行。住居の行と、街区の行があります。
+ * - 住居の行: 住居番号(`rsdt_num`)があります。代表点は住居の代表点です
+ * - 街区の行: 住居番号が省略されています。代表点は街区の代表点です
+ */
 export type SingleRsdt = {
   /** 街区符号 */
   blk_num?: string;
-  /** 住居番号 */
-  rsdt_num: string;
+  /** 住居番号。省略のとき、この行は街区そのものを表します */
+  rsdt_num?: string;
   /** 住居番号2 */
   rsdt_num2?: string;
 
@@ -193,6 +198,7 @@ export function rsdtToString(rsdt: SingleRsdt): string {
 }
 
 /**
+ * 町字ごとに、各街区の街区の行と、その街区の住居の行を、この順で含みます。
  * {市区町村名}-住居表示.json は類似なデータフォーマットを使います。
  * @file api/ja/{都道府県名}/{市区町村名}-住居表示.json
  */

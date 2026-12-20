@@ -1,10 +1,33 @@
 import assert from 'node:assert';
 import test from 'node:test';
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
-import main, { processRsdtPref, streamRsdtRows } from './03_make_rsdt.js';
+import main, { processRsdtPref, streamBlkRows, streamRsdtRows } from './03_make_rsdt.js';
 import { getRangesFromCSV } from './10_refresh_csv_ranges.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
+
+// -住居表示.txt のヘッダーより後のデータ行(町字の見出しと列の見出しを除く)
+function dataLines(txt: Buffer): string[] {
+  const body = txt.subarray(txt.indexOf('=END=\n') + '=END=\n'.length).toString('utf8').trimStart();
+  return body.split('\n').filter((l) => l !== '' && !l.startsWith('住居表示,') && !l.startsWith('blk_num,'));
+}
+
+// 住居行(rsdt_num = 2 列目が空でない行)の数と sha256。街区行を足す前の 03 で、同じフィクスチャから出した値
+function rsdtLinesDigest(txt: Buffer): { count: number; sha256: string } {
+  const lines = dataLines(txt).filter((l) => l.split(',')[1] !== '');
+  return { count: lines.length, sha256: createHash('sha256').update(lines.map((l) => `${l}\n`).join(''), 'utf8').digest('hex') };
+}
+
+// 町字の区画の行(町字の見出しと列の見出しを含む)
+async function sectionLines(file: string, name: string): Promise<string[]> {
+  const headers = await getRangesFromCSV(file);
+  assert(typeof headers !== 'undefined');
+  const header = headers.find((h) => h.name === name);
+  assert(header, `${name} の区画がありません`);
+  const txt = await fs.readFile(file);
+  return txt.subarray(header.offset, header.offset + header.length).toString('utf8').split('\n').filter((l) => l !== '');
+}
 
 // 131024(中央区)は、住居が無く街区だけある町字(浜離宮庭園)を含めるために入れている。
 // マニフェストの lgCodes と設定は一致している必要があるので、両方を同じ設定で読む
@@ -42,6 +65,46 @@ await test.describe('with filter for 131059 (東京都文京区) and 131024 (東
     const headers = await getRangesFromCSV('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt');
     assert(typeof headers !== 'undefined');
     assert.equal(headers[0].name, '白山一丁目');
+  });
+
+  await test('住居行は街区行を足す前と同じ内容・同じ順番のまま', async () => {
+    const bunkyo = await fs.readFile('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt');
+    assert.deepEqual(rsdtLinesDigest(bunkyo), {
+      count: 30156,
+      sha256: 'd7c7351a5f00f4907856443a38b9eb03690e38f670b0bbbb4ca4fef5f64372d7',
+    });
+    const chuo = await fs.readFile('./out/api_tokyo_bunkyo/ja/東京都/中央区-住居表示.txt');
+    assert.deepEqual(rsdtLinesDigest(chuo), {
+      count: 23919,
+      sha256: 'f38f43aceb6517c5a2b5c71be993f30ce6f476d15f0901a335dcec5f124206bd',
+    });
+  });
+
+  await test('各街区の街区行のあとに、同じ街区符号の住居行が続く', async () => {
+    const lines = (await sectionLines('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt', '白山一丁目')).slice(2);
+    const [blk, next] = [lines[0].split(','), lines[1].split(',')];
+    assert.match(lines[0], /^\d+,,,\d+\.\d+,\d+\.\d+$/);
+    assert.notEqual(next[1], '');
+    assert.equal(next[0], blk[0]);
+    // 街区行は 1 つの街区符号につき 1 行
+    const blkNums = lines.filter((l) => l.split(',')[1] === '').map((l) => l.split(',')[0]);
+    assert.equal(new Set(blkNums).size, blkNums.length);
+  });
+
+  await test('住居が無く街区だけある町字にも区画ができ、街区行だけが入る', async () => {
+    const lines = await sectionLines('./out/api_tokyo_bunkyo/ja/東京都/中央区-住居表示.txt', '浜離宮庭園');
+    assert.equal(lines.length, 3);
+    assert.deepEqual(lines.slice(0, 2), ['住居表示,浜離宮庭園', 'blk_num,rsdt_num,rsdt_num2,lng,lat']);
+    assert.match(lines[2], /^1,,,139\.\d+,35\.\d+$/);
+  });
+
+  await test('streamBlkRows yields rows with only the columns 03 uses', async () => {
+    const rows = streamBlkRows('13');
+    const first = (await rows.next()).value as Record<string, string>;
+    await rows.return?.(undefined);
+    assert.deepStrictEqual(Object.keys(first).sort(), [
+      'blk_id', 'blk_num', 'lg_code', 'machiaza_id', 'rep_lat', 'rep_lon', 'rep_srid',
+    ]);
   });
 
   // 出力に使う列と結合キーだけを読む

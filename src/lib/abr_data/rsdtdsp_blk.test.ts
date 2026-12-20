@@ -53,6 +53,19 @@ await describe('mergeRsdtdspBlkData', async () => {
   });
 });
 
+await describe('mergeRsdtdspBlkData の位置参照の重複', async () => {
+  // 位置参照は、同じ街区に代表点が複数あることがある(全国で 190,910 街区。違うのは rep_lon と rep_lat だけ)
+  await test('同じ街区に位置参照が複数あれば、最初の行の代表点だけを使い、街区は 1 行のまま', async () => {
+    const main: RsdtdspBlkColumns[] = [{ lg_code: '131059', machiaza_id: '0001001', blk_id: '009', blk_num: '9' }];
+    const pos: RsdtdspBlkPosColumns[] = [
+      { lg_code: '131059', machiaza_id: '0001001', blk_id: '009', rep_lon: '139.75375', rep_lat: '35.716559', rep_srid: 'EPSG:4612' },
+      { lg_code: '131059', machiaza_id: '0001001', blk_id: '009', rep_lon: '139.753922', rep_lat: '35.716839', rep_srid: 'EPSG:4612' },
+    ];
+    const rows = await toArray(mergeRsdtdspBlkData(fromArray(main), fromArray(pos)));
+    assert.deepEqual(rows, [{ ...main[0], rep_lon: '139.75375', rep_lat: '35.716559', rep_srid: 'EPSG:4612' }]);
+  });
+});
+
 await describe('mergeBlkAndRsdtRows', async () => {
   await test('街区行のあとに同じ街区の住居行が続き、住居の無い街区は街区行だけになる', async () => {
     const rows = await toArray(mergeBlkAndRsdtRows(

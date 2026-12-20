@@ -14,16 +14,21 @@ function _createKey(data: any, keys: string[]): string {
 // right に同じキーが複数あるとき:
 //   'all'  → 一致する行それぞれについて 1 行ずつ、right の出現順で出す(02/03。以前の SQLite の LEFT JOIN と同じ結果)
 //   'last' → right の後の行だけを使う(04)
+//   'first' → right の最初の行だけを使う(03 の街区。位置参照に同じ街区の代表点が複数ある)
 export async function *mergeDataLeftJoin<T, U>(
   left: AsyncIterableIterator<T>,
   right: AsyncIterableIterator<U>,
   keys: string[],
-  mode: 'all' | 'last',
+  mode: 'all' | 'last' | 'first',
 ): AsyncIterableIterator<(T | T & U)> {
-  if (mode === 'last') {
+  if (mode === 'last' || mode === 'first') {
     const rightMap = new Map<string, U>();
     for await (const data of right) {
-      rightMap.set(_createKey(data, keys), data);
+      const key = _createKey(data, keys);
+      if (mode === 'first' && rightMap.has(key)) {
+        continue;
+      }
+      rightMap.set(key, data);
     }
     for await (const data of left) {
       const rightData = rightMap.get(_createKey(data, keys));
