@@ -2,13 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { parse as csvParse } from 'csv-parse';
-import cliProgress from 'cli-progress';
 
 import { cityName, MachiAzaApi, machiAzaName, PrefectureApi, prefectureName, SingleCity, SingleMachiAza, SinglePrefecture } from '../data.js';
 import { HeaderRow } from '../address_data.js';
 import { makeMeta, readBuildMeta } from '../lib/build_meta.js';
 import { loadManifest, type ManifestFile } from '../lib/manifest.js';
 import { runInWorkerPool } from '../lib/worker_pool.js';
+import { stdoutProgressOutput, TaskProgress } from '../lib/progress.js';
 import { lgCodeMatch, loadSettings, type ParsedSettings } from '../lib/settings.js';
 import { computeSourceVersion, selectCitySourceFiles } from '../lib/source_version.js';
 
@@ -158,26 +158,21 @@ async function main(argv: string[]) {
   const buildMeta = await readBuildMeta(apiDir, manifest);
   const api = JSON.parse(fs.readFileSync(jaFile, 'utf-8')) as PrefectureApi;
 
-  const progress = new cliProgress.SingleBar({
-    format: ' {bar} {percentage}% | ETA: {eta_formatted} | {value}/{total}',
-    barCompleteChar: '\u2588',
-    barIncompleteChar: '\u2591',
-    etaBuffer: 30,
-    fps: 2,
-    noTTYOutput: true,
-  });
-
   const tasks: RefreshPrefTask[] = api.data.map((pref) => ({ pref, apiDir, buildMeta, manifestFiles: manifest.files }));
-  progress.start(tasks.length, 0);
+  // 都道府県で数え、割合と残り時間は市区町村の数で見積もる
+  const progress = new TaskProgress(tasks.map((task) => task.pref.cities.length), '都道府県', stdoutProgressOutput());
+  let summary: string;
   try {
     await runInWorkerPool<RefreshPrefTask, void>(
       new URL('./10_refresh_csv_ranges_worker.ts', import.meta.url),
       tasks,
-      { onSettled: () => progress.increment() },
+      { onSettled: (_, task) => progress.taskDone(task.pref.cities.length, prefectureName(task.pref)) },
     );
   } finally {
-    progress.stop();
+    // 失敗しても進捗行を消してからエラーを出す
+    summary = progress.finish();
   }
+  console.log(`CSV レンジと meta を書き込みました (${summary})`);
 }
 
 export default main;
