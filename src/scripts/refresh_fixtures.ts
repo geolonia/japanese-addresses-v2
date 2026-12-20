@@ -105,7 +105,7 @@ async function filterZipByLgCode(srcPath: string, destPath: string, lgCodes: str
   try {
     let innerPath: string | undefined = undefined;
     for await (const entry of unzipAndExtractZipBuffer(srcBuffer)) {
-      const rows = csvParse(entry, { quote: false }) as string[][];
+      const rows = csvParse(entry, { quote: false });
       const header = rows[0];
       const filtered = [header, ...rows.slice(1).filter((row) => lgCodeMatch(settings, row[0]))];
       const outCsv = filtered.map((row) => row.join(',')).join('\n') + '\n';
