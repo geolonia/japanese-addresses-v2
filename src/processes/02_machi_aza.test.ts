@@ -128,3 +128,17 @@ await test('rawToMachiAza keeps 漢数字 丁 as it is', () => {
   const result4 = rawToMachiAza({ ...raw, chome: '四十九丁' });
   assert.strictEqual(result4.chome, '四十九丁');
 });
+
+await test('rawToMachiAza maps rsdt_addr_flg 1 to rsdt 1', () => {
+  assert.strictEqual(rawToMachiAza({ ...raw, rsdt_addr_flg: '1' }).rsdt, 1);
+});
+
+await test('rawToMachiAza maps rsdt_addr_flg 2 (mixed) to rsdt 2', () => {
+  assert.strictEqual(rawToMachiAza({ ...raw, rsdt_addr_flg: '2' }).rsdt, 2);
+});
+
+await test('rawToMachiAza omits rsdt when rsdt_addr_flg is 0', () => {
+  const result = rawToMachiAza({ ...raw, rsdt_addr_flg: '0' });
+  assert.strictEqual(result.rsdt, undefined);
+  assert.ok(!('rsdt' in JSON.parse(JSON.stringify(result))));
+});

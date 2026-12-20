@@ -18,7 +18,7 @@ await test.describe('with duplicate main/pos rows for 452092/0001000 (えびの�
     delete process.env.SETTINGS_JSON;
   });
 
-  await test('it collapses the duplicate main/pos rows into a single true entry', async () => {
+  await test('it collapses the duplicate main/pos rows into a single mixed (2) entry', async () => {
     await fs.rm('./out/api_miyazaki_ebino_dedup', { recursive: true, force: true });
     writeTestJaJson('./out/api_miyazaki_ebino_dedup', cacheDir, 1797656461);
     await main(['', '', './out/api_miyazaki_ebino_dedup']);
@@ -28,7 +28,7 @@ await test.describe('with duplicate main/pos rows for 452092/0001000 (えびの�
 
     const matches = eData.filter((city) => city.machiaza_id === '0001000');
     assert.strictEqual(matches.length, 1, `expected exactly 1 entry for machiaza_id 0001000, got ${matches.length}`);
-    assert.strictEqual(matches[0].rsdt, true);
+    assert.strictEqual(matches[0].rsdt, 2);
     assert.strictEqual(matches[0].oaza_cho, '大字池島');
   });
 });

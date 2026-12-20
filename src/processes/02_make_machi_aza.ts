@@ -16,7 +16,7 @@ import { runInWorkerPool } from '../lib/worker_pool.js';
 // mergeDataLeftJoin は第2引数(pos)側のフィールドで第1引数(main)側の
 // 同名フィールドを無条件に上書きする。MachiAzaData と MachiAzaPosData は両方とも rsdt_addr_flg を
 // 持つため、このヘルパーを挟まないと pos 側の生の(main側と食い違うことが
-// ある)フラグが、main 側で dedup 時に正しくOR結合済みのフラグを黙って
+// ある)フラグが、main 側で dedup 時に結合済みのフラグを黙って
 // 上書きしてしまう。そのため JOIN前に pos の全行から rsdt_addr_flg を除去し、
 // main 側の値を常に優先させる(重複行に限らず全行に適用する)。
 async function* omitPosRsdtFlg(

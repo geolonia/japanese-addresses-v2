@@ -89,7 +89,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja/<都道府県名>/<市区�
   {"machiaza_id":"0001000","oaza_cho":"北町","point":[139.735037,35.69995]},
 
   // 地番情報ありの住居表示実施「新宿区新宿三丁目」
-  {"machiaza_id":"0020003","oaza_cho":"新宿","chome":"三丁目","rsdt":true,"point":[139.703563,35.691227],"csv_ranges":{"住居表示":{"start":151421,"length":19193},"地番":{"start":189779,"length":8895}}},
+  {"machiaza_id":"0020003","oaza_cho":"新宿","chome":"三丁目","rsdt":1,"point":[139.703563,35.691227],"csv_ranges":{"住居表示":{"start":151421,"length":19193},"地番":{"start":189779,"length":8895}}},
   ...
 ```
 
