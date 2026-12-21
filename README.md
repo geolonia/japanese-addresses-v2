@@ -56,7 +56,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
 * 元データ(ABR)の版は `source.last_modified`(使った zip の最も新しい更新日時)と `source.digest`(使った zip の一覧のハッシュ。sha256)で表します。
 * 日時は文字列ではなく、日時として比べてください(表記の形が変わっても比べられるように)。
 
-`ja.json` の `source` は、使った zip 全体の版です。市区町村ごとの JSON(町字エンドポイント)の `source` は、その市区町村の都道府県単位・市区町村単位の zip だけの版です。住居表示・地番の zip は、その市区町村の `-住居表示.txt` または `-地番.txt` があるときだけ、市区町村の `source` に数えます。`-住居表示.txt` は住居マスターと街区マスターから作るので、どちらの zip も数えます。`source` は `run:10` が加えます(`run:02` だけでは `updated` と `built` だけが書かれます)。
+`ja.json` の `source` は、使った zip 全体の版です。市区町村ごとの JSON(町字エンドポイント)の `source` は、その市区町村の都道府県単位・市区町村単位の zip だけの版です。住居表示・地番の zip は、その市区町村の `-住居表示.txt` または `-地番.txt` があるときだけ、市区町村の `source` に数えます。`-住居表示.txt` は街区マスターと住居マスターから作るので、どちらの zip も数えます。`source` は `run:10` が加えます(`run:02` だけでは `updated` と `built` だけが書かれます)。
 
 ### 元データ一覧エンドポイント
 

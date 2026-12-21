@@ -43,7 +43,7 @@ type ProcessMain = (argv: string[]) => Promise<void>;
 const STEP_KEYS = new Map<ProcessMain, readonly AbrSourceKey[]>([
   [mainPrefCity, ['pref', 'pref_pos', 'city', 'city_pos']],
   [mainMachiAza, ['town', 'town_pos']],
-  [mainRsdt, ['town', 'rsdt', 'rsdt_pos', 'blk', 'blk_pos']],
+  [mainRsdt, ['town', 'blk', 'blk_pos', 'rsdt', 'rsdt_pos']],
   [mainChiban, ['town', 'parcel', 'parcel_pos']],
 ]);
 

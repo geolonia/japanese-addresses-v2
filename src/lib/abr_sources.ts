@@ -7,10 +7,10 @@ export type AbrSourceKey =
   | 'city_pos'
   | 'town'
   | 'town_pos'
-  | 'rsdt'
-  | 'rsdt_pos'
   | 'blk'
   | 'blk_pos'
+  | 'rsdt'
+  | 'rsdt_pos'
   | 'parcel'
   | 'parcel_pos';
 
@@ -35,18 +35,6 @@ export const ABR_SOURCES: readonly AbrSource[] = [
   { key: 'town', unit: 'pref', pathTemplate: 'mt_town/pref/mt_town_pref{PP}.csv.zip', required: true },
   { key: 'town_pos', unit: 'pref', pathTemplate: 'mt_town_pos/pref/mt_town_pos_pref{PP}.csv.zip', required: true },
   {
-    key: 'rsdt',
-    unit: 'pref',
-    pathTemplate: 'mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref{PP}.csv.zip',
-    required: true,
-  },
-  {
-    key: 'rsdt_pos',
-    unit: 'pref',
-    pathTemplate: 'mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref{PP}.csv.zip',
-    required: true,
-  },
-  {
     key: 'blk',
     unit: 'pref',
     pathTemplate: 'mt_rsdtdsp_blk/pref/mt_rsdtdsp_blk_pref{PP}.csv.zip',
@@ -56,6 +44,18 @@ export const ABR_SOURCES: readonly AbrSource[] = [
     key: 'blk_pos',
     unit: 'pref',
     pathTemplate: 'mt_rsdtdsp_blk_pos/pref/mt_rsdtdsp_blk_pos_pref{PP}.csv.zip',
+    required: true,
+  },
+  {
+    key: 'rsdt',
+    unit: 'pref',
+    pathTemplate: 'mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref{PP}.csv.zip',
+    required: true,
+  },
+  {
+    key: 'rsdt_pos',
+    unit: 'pref',
+    pathTemplate: 'mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref{PP}.csv.zip',
     required: true,
   },
   {
