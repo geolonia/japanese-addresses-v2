@@ -14,6 +14,10 @@ const ZIP_HOST = 'data.address-br.digital.go.jp';
 const CONCURRENCY = 8;
 const USER_AGENT = 'curl/8.7.1';
 
+// フィードの取り直し。配信側が HTTP 200 のまま欠けたり途中で切れたりした本文を返すことがある
+// (fetchWithRetry はステータスしか見ないので、本文の検査はここで行う)。テストから間隔を変える
+export const feedRetry = { attempts: 3, delayMs: 5000 };
+
 const PREF_CODES = Array.from({ length: 47 }, (_, i) => String(i + 1).padStart(2, '0'));
 
 // フィードのエントリを、マニフェストの 1 件にする。最終更新日とホストを検査する
@@ -25,7 +29,10 @@ function toManifestFile(
   if (!entry.lastModified) {
     throw new Error(`フィードから最終更新日が読めません: ${entry.path}`);
   }
-  const host = new URL(entry.url).host;
+  const { protocol, host } = new URL(entry.url);
+  if (protocol !== 'https:') {
+    throw new Error(`https 以外の URL です (${protocol}): ${entry.path}`);
+  }
   if (host !== ZIP_HOST) {
     throw new Error(`想定外のホストです (${host}): ${entry.path}`);
   }
@@ -140,18 +147,29 @@ async function runPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise
 }
 
 async function fetchFeed(): Promise<{ feed: Map<string, FeedEntry>; fetchedAt: string }> {
-  const res = await fetchWithRetry(FEED_URL, { headers: { 'User-Agent': USER_AGENT } });
-  if (!res.ok) {
-    await res.body?.cancel().catch(() => {});
-    throw new Error(`フィードの取得に失敗しました: HTTP ${res.status} ${FEED_URL}`);
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetchWithRetry(FEED_URL, { headers: { 'User-Agent': USER_AGENT } });
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      throw new Error(`フィードの取得に失敗しました: HTTP ${res.status} ${FEED_URL}`);
+    }
+    const text = await res.text();
+    const fetchedAt = new Date().toISOString();
+    // 調べるときのため、生のフィードを残す(欠けていた回のものも、次の回で上書きされるまで残る)
+    const feedPath = path.join(getCacheDir(), 'feed', 'dcat-us-1.1.json');
+    await fs.promises.mkdir(path.dirname(feedPath), { recursive: true });
+    await fs.promises.writeFile(feedPath, text);
+    try {
+      return { feed: parseFeed(JSON.parse(text)), fetchedAt };
+    } catch (err) {
+      const reason = err instanceof SyntaxError ? `JSON として読めません (${err.message})` : (err as Error).message;
+      if (attempt >= feedRetry.attempts) {
+        throw new Error(`${feedRetry.attempts} 回取得しても、正しいフィードが得られませんでした: ${reason}`, { cause: err });
+      }
+      console.warn(`フィードが正しくないため、取り直します (${attempt}/${feedRetry.attempts} 回目): ${reason}`);
+      await new Promise((r) => setTimeout(r, feedRetry.delayMs * attempt));
+    }
   }
-  const text = await res.text();
-  const fetchedAt = new Date().toISOString();
-  // 調べるときのため、生のフィードを残す
-  const feedPath = path.join(getCacheDir(), 'feed', 'dcat-us-1.1.json');
-  await fs.promises.mkdir(path.dirname(feedPath), { recursive: true });
-  await fs.promises.writeFile(feedPath, text);
-  return { feed: parseFeed(JSON.parse(text)), fetchedAt };
 }
 
 // 町字マスター(全国)を lgCodes で絞った行の都道府県コード

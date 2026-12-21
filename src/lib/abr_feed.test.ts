@@ -51,3 +51,12 @@ await test('dataset が配列でなければエラーにする', () => {
   assert.throws(() => parseFeed({}));
   assert.throws(() => parseFeed(null));
 });
+
+await test('identifier が重複していたら、件数と例を示してエラーにする(配信側のページングの崩れで、別の dataset が重複に置き換わることがある)', () => {
+  const feed = loadFixture() as { dataset: { identifier: string }[] };
+  feed.dataset[1] = { ...feed.dataset[0] };
+  assert.throws(
+    () => parseFeed(feed),
+    (err: Error) => /identifier が重複/.test(err.message) && err.message.includes(feed.dataset[0].identifier),
+  );
+});

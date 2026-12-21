@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { MockAgent } from 'undici';
-import main, { selectRequiredFiles } from './00_download_latest.js';
+import main, { feedRetry, selectRequiredFiles } from './00_download_latest.js';
 import { cachedFilePath, getCacheDir } from '../lib/abr_cache.js';
 import { ABR_SOURCES, sourcePath } from '../lib/abr_sources.js';
 import type { FeedEntry } from '../lib/abr_feed.js';
@@ -43,6 +43,17 @@ function mockFeed(agent: MockAgent, feed: RawFeed) {
   agent.get('https://dataset.address-br.digital.go.jp')
     .intercept({ path: '/api/feed/dcat-us/1.1.json' })
     .reply(200, JSON.stringify(feed));
+}
+
+// 取り直しを待たずに試せるよう、テストでは間隔を 0 にする
+feedRetry.delayMs = 0;
+
+// ページングの崩れたフィード: 件数はそのままで、1 件が別の dataset の重複に置き換わる
+function brokenFeed(feed: RawFeed, replaced: string): RawFeed {
+  const broken = structuredClone(feed);
+  const i = broken.dataset.indexOf(findDataset(broken, replaced));
+  broken.dataset[i] = structuredClone(broken.dataset[0]);
+  return broken;
 }
 
 function mockZips(agent: MockAgent, feed: RawFeed, relPaths: string[]) {
@@ -380,4 +391,64 @@ await test('selectRequiredFiles は `${PP}000` の判定と町字マスターの
   const withTownAll = selectRequiredFiles(fullFeed(), settings, new Set(['45']));
   assert.deepEqual(withTownAll.filter((f) => f.pref_code).map((f) => f.pref_code), ['45', '45', '45', '45']);
   assert.deepEqual(withTownAll.filter((f) => f.lg_code).map((f) => f.lg_code), ['452092']);
+});
+
+await test('フィードの identifier が重複する回は取り直し、欠けていないフィードでマニフェストを作る', async () => {
+  createTempCacheDir('dl00_feed_dup_retry');
+  const feed = loadFeed();
+  const parcel = 'mt_parcel/city/mt_parcel_city131016.csv.zip';
+  await withMockAgent(async (agent) => {
+    agent.get('https://dataset.address-br.digital.go.jp')
+      .intercept({ path: '/api/feed/dcat-us/1.1.json' })
+      .reply(200, JSON.stringify(brokenFeed(feed, parcel)));
+    mockFeed(agent, feed);
+    mockZips(agent, feed, PATHS_131016);
+    const logs = await runMain(['131016']);
+    agent.assertNoPendingInterceptors();
+    assert.ok(logs.some((l) => /identifier が重複/.test(l) && /取り直します/.test(l)), logs.join('\n'));
+  });
+  assert.ok(readManifest().files.some((f) => f.path === parcel));
+});
+
+await test('フィードの本文が途中で切れていたら取り直す', async () => {
+  createTempCacheDir('dl00_feed_truncated');
+  const feed = loadFeed();
+  const text = JSON.stringify(feed);
+  await withMockAgent(async (agent) => {
+    agent.get('https://dataset.address-br.digital.go.jp')
+      .intercept({ path: '/api/feed/dcat-us/1.1.json' })
+      .reply(200, `${text.slice(0, text.length / 2)}Request failed with status code 500`);
+    mockFeed(agent, feed);
+    mockZips(agent, feed, PATHS_131016);
+    const logs = await runMain(['131016']);
+    agent.assertNoPendingInterceptors();
+    assert.ok(logs.some((l) => /JSON/.test(l) && /取り直します/.test(l)), logs.join('\n'));
+  });
+  assert.equal(readManifest().files.length, PATHS_131016.length);
+});
+
+await test('取り直してもフィードが欠けたままならエラーになり、マニフェストは作らない', async () => {
+  createTempCacheDir('dl00_feed_dup_fail');
+  const broken = brokenFeed(loadFeed(), 'mt_parcel/city/mt_parcel_city131016.csv.zip');
+  await withMockAgent(async (agent) => {
+    for (let i = 0; i < feedRetry.attempts; i++) mockFeed(agent, broken);
+    await assert.rejects(runMain(['131016']), (err: Error) => /identifier が重複/.test(err.message) && err.message.includes(`${feedRetry.attempts} 回`));
+    agent.assertNoPendingInterceptors();
+  });
+  assert.equal(manifestExists(), false);
+});
+
+await test('必要な zip の URL が https でなければエラーになる', async () => {
+  createTempCacheDir('dl00_scheme');
+  const feed = loadFeed();
+  const target = 'mt_town/pref/mt_town_pref13.csv.zip';
+  placeCache(TOWN_ALL, lastModifiedOf(feed, TOWN_ALL));
+  const dist = findDataset(feed, target).distribution.find((d) => d.accessURL.endsWith('.csv.zip'))!;
+  dist.accessURL = `http://data.address-br.digital.go.jp/${target}`;
+  await withMockAgent(async (agent) => {
+    mockFeed(agent, feed);
+    await assert.rejects(runMain(['131016']), (err: Error) => err.message.includes(target) && err.message.includes('http:'));
+    agent.assertNoPendingInterceptors();
+  });
+  assert.equal(manifestExists(), false);
 });
