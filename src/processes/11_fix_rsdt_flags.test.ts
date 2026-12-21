@@ -46,8 +46,8 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     // JOINする)により、この上書きは発生しなくなり、02の出力時点で既に
     // 正しい rsdt: undefined になる。そのため11_fix_rsdt_flagsによる補正は
     // 発生しない(このフィクスチャ内には他にPOS上書きに依存しない
-    // to_true/to_false の実例は存在しない。純粋な補正ロジック自体の
-    // to_true/to_false 挙動は 11_rsdt_flags.test.ts の単体テストで別途検証済み)。
+    // set_1/remove の実例は存在しない。純粋な補正ロジック自体の
+    // set_1/remove 挙動は 11_rsdt_flags.test.ts の単体テストで別途検証済み)。
     assert.strictEqual(beforeShimmeidai1.rsdt, undefined, '02_make_machi_aza の修正により、補正前から既に rsdt: undefined(正しい状態)のはず');
 
     // 双葉町一丁目 (machiaza_id 0002001) は町字マスター・位置参照拡張の両方が
@@ -65,7 +65,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     assert(rsdtHeader.length > 0, '住居表示データを持つ町字が1件も無い(フィクスチャのサニティチェック)');
     // 神明台一丁目が補正の前後を通じて rsdt: undefined のままである理由は、
     // 「-住居表示.txt に同名のヘッダーが無い(=実データを持たない)」ことにある。
-    // この前提を明示しないと、下のアサーションが「曖昧名による to_true 抑制
+    // この前提を明示しないと、下のアサーションが「曖昧名による set_1 抑制
     // ガードの検証」に見えてしまうが、羽村市フィクスチャには同名の町字が
     // 1件も存在しないためそのガードはここでは発火しない(ガード自体は
     // 11_rsdt_flags.test.ts の単体テストで検証済み)。
@@ -74,12 +74,12 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
       '神明台一丁目が実データを持たない前提が崩れている(フィクスチャのサニティチェック)',
     );
 
-    // 11_fix_rsdt_flags.ts は toTrue/toFalse が1件もない場合 writeFile を
+    // 11_fix_rsdt_flags.ts は setTo1/removed が1件もない場合 writeFile を
     // 呼ばない(src/processes/11_fix_rsdt_flags.ts:58-60)。このフィクスチャは
     // 02_make_machi_aza の修正により補正0件になったため、上のcsv_ranges
     // アサーションだけでは書き戻しパス自体が実行されない(=検証が空振りする)
     // 状態になっていた。そこで実データを持たない町字の rsdt を意図的に
-    // true に書き換え、genuine な to_false 補正(≒writeFileの実行)を発生させる。
+    // true に書き換え、genuine な remove 補正(≒writeFileの実行)を発生させる。
     const rsdtNameSet = new Set(rsdtHeader.map((h) => h.name));
     const noRsdtDataTarget = beforeApi.data.find(
       (ma) => ma.machiaza_id !== '0004001' && ma.machiaza_id !== '0002001' && !rsdtNameSet.has(machiAzaName(ma)),
@@ -93,7 +93,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     forcedTarget.rsdt = 1;
     await fs.writeFile(jsonPath, JSON.stringify(forcedApi));
 
-    // 2 ワーカーで動かし、全国の件数はメインで合計して出す
+    // 2 ワーカーで動かし、件数の合計はメインで出す
     const log = t.mock.method(console, 'log', () => {});
     process.env.ABR_WORKERS = '2';
     try {
@@ -103,7 +103,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
       log.mock.restore();
     }
     const lines = log.mock.calls.map((c) => String(c.arguments[0]));
-    assert(lines.includes('全国: true化 0 件 / false化 1 件'), lines.join('\n'));
+    assert(lines.some((l) => l.startsWith('rsdt を補正しました (1 にした 0 町字 / 消した 1 町字 (うち 2 が 0) / ')), lines.join('\n'));
 
     const afterApi = JSON.parse(await fs.readFile(jsonPath, 'utf-8')) as MachiAzaApi;
     // 11 は meta に触れない。書き戻しの前後で meta(ビルド時刻と元データの版)が保たれる
@@ -111,12 +111,12 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     assert.deepEqual(afterApi.meta, beforeApi.meta);
     const afterShimmeidai1 = afterApi.data.find((ma) => ma.machiaza_id === '0004001');
     assert(afterShimmeidai1);
-    assert.strictEqual(afterShimmeidai1.rsdt, undefined, '既に正しい rsdt: undefined のまま、11_fix_rsdt_flags実行後も変化しないはず(誤ってtrue化されない)');
+    assert.strictEqual(afterShimmeidai1.rsdt, undefined, '既に正しい rsdt: undefined のまま、11_fix_rsdt_flags実行後も変化しないはず(誤って 1 にされない)');
 
     const afterFutabacho1 = afterApi.data.find((ma) => ma.machiaza_id === '0002001');
     assert(afterFutabacho1);
     assert.strictEqual(afterFutabacho1.rsdt, 1, '実データがある町字の rsdt: 1 は維持されるはず(回帰防止)');
-    // 上で意図的に発生させた to_false 補正により writeFile が実際に実行されるため、
+    // 上で意図的に発生させた remove 補正により writeFile が実際に実行されるため、
     // このアサーションは(補正0件で書き戻しが空振りする状態ではなく)
     // 書き戻しパスを genuine に検証できている。
     assert(afterFutabacho1.csv_ranges?.['住居表示'], 'step 11 の書き戻し後も csv_ranges (step 10 の出力) が失われていないはず');
@@ -126,7 +126,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
     assert.strictEqual(
       afterForcedTarget.rsdt,
       undefined,
-      '実データを持たない町字に強制設定した rsdt: 1 は、step 11 により to_false 補正され undefined に戻るはず',
+      '実データを持たない町字に強制設定した rsdt: 1 は、step 11 により remove 補正され undefined に戻るはず',
     );
   });
 
@@ -162,7 +162,7 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
       log.mock.restore();
     }
     const lines = log.mock.calls.map((c) => String(c.arguments[0]));
-    assert(lines.includes('全国: true化 0 件 / false化 1 件'), lines.join('\n'));
+    assert(lines.some((l) => l.startsWith('rsdt を補正しました (1 にした 0 町字 / 消した 1 町字 (うち 2 が 1) / ')), lines.join('\n'));
 
     const after = JSON.parse(await fs.readFile(jsonPath, 'utf-8')) as MachiAzaApi;
     assert.strictEqual(after.data.find((ma) => ma.machiaza_id === withData.machiaza_id)?.rsdt, 2, '実データがある 2 はそのまま');

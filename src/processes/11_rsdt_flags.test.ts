@@ -5,12 +5,12 @@ import { correctRsdtFlag, correctRsdtFlagWithAmbiguity, countMachiAzaNames } fro
 
 await test('correctRsdtFlag sets rsdt to 1 when actual data exists but flag was omitted', () => {
   const result = correctRsdtFlag(true, undefined);
-  assert.deepStrictEqual(result, { rsdt: 1, correction: 'to_true' });
+  assert.deepStrictEqual(result, { rsdt: 1, correction: 'set_1' });
 });
 
 await test('correctRsdtFlag clears rsdt when actual data is missing but flag was 1', () => {
   const result = correctRsdtFlag(false, 1);
-  assert.deepStrictEqual(result, { rsdt: undefined, correction: 'to_false' });
+  assert.deepStrictEqual(result, { rsdt: undefined, correction: 'remove' });
 });
 
 await test('correctRsdtFlag keeps rsdt 1 when actual data exists and flag was already 1', () => {
@@ -30,7 +30,7 @@ await test('correctRsdtFlag keeps rsdt 2 (mixed) when actual data exists', () =>
 
 await test('correctRsdtFlag clears rsdt 2 (mixed) when actual data is missing', () => {
   const result = correctRsdtFlag(false, 2);
-  assert.deepStrictEqual(result, { rsdt: undefined, correction: 'to_false' });
+  assert.deepStrictEqual(result, { rsdt: undefined, correction: 'remove' });
 });
 
 await test.describe('countMachiAzaNames', async () => {
@@ -51,15 +51,15 @@ await test.describe('correctRsdtFlagWithAmbiguity', async () => {
   await test('behaves exactly like correctRsdtFlag when the name is not ambiguous', () => {
     assert.deepStrictEqual(
       correctRsdtFlagWithAmbiguity(true, undefined, false),
-      { rsdt: 1, correction: 'to_true' },
+      { rsdt: 1, correction: 'set_1' },
     );
     assert.deepStrictEqual(
       correctRsdtFlagWithAmbiguity(false, 1, false),
-      { rsdt: undefined, correction: 'to_false' },
+      { rsdt: undefined, correction: 'remove' },
     );
   });
 
-  await test('suppresses a to_true correction when two machiAza in the same city share a name and only one has real data', () => {
+  await test('suppresses a set_1 correction when two machiAza in the same city share a name and only one has real data', () => {
     // 三重県四日市市「前田町」の実例を再現する: machiaza_id 0238000 は実データを持ち既に rsdt: 1、
     // machiaza_id 0350000 は同名だが実データを持たない。ヘッダーは名前だけで一致するため
     // hasRsdtData=true が両方に渡ってしまうが、0350000 側は rsdt: 1 にしてはいけない。
@@ -67,11 +67,11 @@ await test.describe('correctRsdtFlagWithAmbiguity', async () => {
     assert.deepStrictEqual(result, { rsdt: undefined, correction: undefined });
   });
 
-  await test('does not suppress a to_false correction even when the name is ambiguous', () => {
-    // to_false は対象の町字自身が実データを持たないという判定であり、
+  await test('does not suppress a remove correction even when the name is ambiguous', () => {
+    // remove は対象の町字自身が実データを持たないという判定であり、
     // 同名の別町字が実データを持つかどうかに関わらず正しく適用されるべき。
     const result = correctRsdtFlagWithAmbiguity(false, 1, true);
-    assert.deepStrictEqual(result, { rsdt: undefined, correction: 'to_false' });
+    assert.deepStrictEqual(result, { rsdt: undefined, correction: 'remove' });
   });
 
   await test('keeps an already-1 flag as-is when the name is ambiguous and real data exists', () => {
@@ -86,6 +86,6 @@ await test.describe('correctRsdtFlagWithAmbiguity', async () => {
 
   await test('clears a mixed (2) flag when real data is missing, even when the name is ambiguous', () => {
     const result = correctRsdtFlagWithAmbiguity(false, 2, true);
-    assert.deepStrictEqual(result, { rsdt: undefined, correction: 'to_false' });
+    assert.deepStrictEqual(result, { rsdt: undefined, correction: 'remove' });
   });
 });
