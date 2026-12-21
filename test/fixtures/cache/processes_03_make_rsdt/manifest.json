@@ -1,0 +1,28 @@
+{
+  "feed_fetched_at": "2026-08-06T12:03:06.000Z",
+  "lg_codes": [
+    "131059"
+  ],
+  "files": [
+    {
+      "key": "rsdt",
+      "path": "mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref13.csv.zip",
+      "title": "東京都 住居表示-住居マスター",
+      "last_modified": "2026-08-06T12:02:59.000Z",
+      "pref_code": "13"
+    },
+    {
+      "key": "rsdt_pos",
+      "path": "mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref13.csv.zip",
+      "title": "東京都 住居表示-住居マスター位置参照拡張",
+      "last_modified": "2026-08-06T12:02:49.000Z",
+      "pref_code": "13"
+    },
+    {
+      "key": "town_all",
+      "path": "mt_town/mt_town_all.csv.zip",
+      "title": "全国 町字マスター",
+      "last_modified": "2026-08-06T12:03:06.000Z"
+    }
+  ]
+}

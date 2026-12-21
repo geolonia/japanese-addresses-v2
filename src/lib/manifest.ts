@@ -1,0 +1,73 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { AbrArea, AbrSourceKey } from './abr_sources.js';
+import { getCacheDir } from './abr_cache.js';
+import { loadSettings, type ParsedSettings } from './settings.js';
+
+// 00_download_latest がキャッシュした zip の一覧。01〜04 はこれを通して zip を読む。
+export type ManifestFile = {
+  key: AbrSourceKey;
+  /** URL のパス部分(`${CACHE_DIR}/files/` 以下の相対パス) */
+  path: string;
+  title: string;
+  last_modified: string;
+  pref_code?: string;
+  lg_code?: string;
+};
+
+export type Manifest = {
+  feed_fetched_at: string;
+  /** 00 を実行したときの設定の lgCodes (正規表現のソース) */
+  lg_codes: string[];
+  files: ManifestFile[];
+};
+
+export function manifestPath(): string {
+  return path.join(getCacheDir(), 'manifest.json');
+}
+
+export function settingsLgCodes(settings: ParsedSettings): string[] {
+  return settings.lgCodes.map((re) => re.source);
+}
+
+// files をパスの昇順に並べ、一時ファイルに書いてから rename する
+export async function writeManifest(m: Manifest): Promise<void> {
+  const files = [...m.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const body = JSON.stringify({ ...m, files }, null, 2) + '\n';
+  const finalPath = manifestPath();
+  const tmpPath = `${finalPath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  await fs.promises.mkdir(path.dirname(finalPath), { recursive: true });
+  try {
+    await fs.promises.writeFile(tmpPath, body);
+    await fs.promises.rename(tmpPath, finalPath);
+  } catch (err) {
+    await fs.promises.rm(tmpPath, { force: true });
+    throw err;
+  }
+}
+
+export async function loadManifest(): Promise<Manifest> {
+  let raw: string;
+  try {
+    raw = await fs.promises.readFile(manifestPath(), 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error('マニフェストがありません。先に npm run run:00_download_latest を実行してください');
+    }
+    throw err;
+  }
+  const m = JSON.parse(raw) as Manifest;
+  const current = settingsLgCodes(await loadSettings());
+  const same = m.lg_codes.length === current.length && m.lg_codes.every((c, i) => c === current[i]);
+  if (!same) {
+    throw new Error(
+      `マニフェストの lgCodes (${JSON.stringify(m.lg_codes)}) が今の設定 (${JSON.stringify(current)}) と違います。00 を同じ設定で実行し直してください`,
+    );
+  }
+  return m;
+}
+
+// undefined 同士は一致とみなすので、全国単位のエントリは area なしで見つかる
+export function findManifestFile(m: Manifest, key: AbrSourceKey, area?: AbrArea): ManifestFile | undefined {
+  return m.files.find((f) => f.key === key && f.pref_code === area?.prefCode && f.lg_code === area?.lgCode);
+}

@@ -1,0 +1,489 @@
+{
+  "@context": "https://project-open-data.cio.gov/v1.1/schema/catalog.jsonld",
+  "@type": "dcat:Catalog",
+  "dataset": [
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d1",
+      "title": "都道府県マスター",
+      "description": "最終更新日: 2026-12-17T08:00:01.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d1"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_pref/mt_pref_all.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d2",
+      "title": "都道府県マスター 位置参照拡張",
+      "description": "最終更新日: 2026-12-17T08:00:02.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d2"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_pref_pos/mt_pref_pos_all.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d3",
+      "title": "市区町村マスター",
+      "description": "最終更新日: 2026-12-17T08:00:03.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d3"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_city/mt_city_all.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d4",
+      "title": "市区町村マスター 位置参照拡張",
+      "description": "最終更新日: 2026-12-17T08:00:04.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d4"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_city_pos/mt_city_pos_all.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d5",
+      "title": "町字マスター",
+      "description": "最終更新日: 2026-12-17T08:00:05.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d5"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_town/mt_town_all.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d6",
+      "title": "東京都 町字マスター",
+      "description": "最終更新日: 2026-12-17T08:00:06.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d6"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_town/pref/mt_town_pref13.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d7",
+      "title": "東京都 町字マスター 位置参照拡張",
+      "description": "最終更新日: 2026-12-17T08:00:07.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d7"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref13.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d8",
+      "title": "東京都 住居表示-住居マスター",
+      "description": "最終更新日: 2026-12-17T08:00:08.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d8"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref13.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d9",
+      "title": "東京都 住居表示-住居マスター 位置参照拡張",
+      "description": "最終更新日: 2026-12-17T08:00:09.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d9"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref13.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d10",
+      "title": "宮崎県 町字マスター",
+      "description": "最終更新日: 2026-12-17T08:00:10.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d10"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_town/pref/mt_town_pref45.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d11",
+      "title": "宮崎県 町字マスター 位置参照拡張",
+      "description": "最終更新日: 2026-12-17T08:00:11.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d11"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_town_pos/pref/mt_town_pos_pref45.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d12",
+      "title": "宮崎県 住居表示-住居マスター",
+      "description": "最終更新日: 2026-12-17T08:00:12.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d12"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref45.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d13",
+      "title": "宮崎県 住居表示-住居マスター 位置参照拡張",
+      "description": "最終更新日: 2026-12-17T08:00:13.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d13"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref45.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d14",
+      "title": "北海道 札幌市 地番マスター",
+      "description": "最終更新日: 2026-12-17T08:00:14.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d14"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_parcel/city/mt_parcel_city011002.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d15",
+      "title": "北海道 札幌市 地番マスター 位置参照拡張",
+      "description": "最終更新日: 2026-12-17T08:00:15.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d15"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_parcel_pos/city/mt_parcel_pos_city011002.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d16",
+      "title": "東京都 千代田区 地番マスター",
+      "description": "最終更新日: 2026-12-17T08:00:16.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d16"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_parcel/city/mt_parcel_city131016.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d17",
+      "title": "東京都 千代田区 地番マスター 位置参照拡張",
+      "description": "最終更新日: 2026-12-17T08:00:17.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d17"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_parcel_pos/city/mt_parcel_pos_city131016.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d18",
+      "title": "東京都 文京区 地番マスター",
+      "description": "最終更新日: 2026-12-17T08:00:18.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d18"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_parcel/city/mt_parcel_city131059.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d19",
+      "title": "宮崎県 えびの市 地番マスター",
+      "description": "最終更新日: 2026-12-17T08:00:19.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d19"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_parcel/city/mt_parcel_city452092.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d20",
+      "title": "宮崎県 えびの市 地番マスター 位置参照拡張",
+      "description": "最終更新日: 2026-12-17T08:00:20.000Z",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d20"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://data.address-br.digital.go.jp/mt_parcel_pos/city/mt_parcel_pos_city452092.csv.zip"
+        }
+      ]
+    },
+    {
+      "@type": "dcat:Dataset",
+      "identifier": "https://www.arcgis.com/home/item.html?id=d21",
+      "title": "東京都 千代田区 町字マスター",
+      "description": "{{description}}",
+      "modified": "2020-01-01T00:00:00.000Z",
+      "distribution": [
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS Hub Dataset",
+          "format": "Web Page",
+          "mediaType": "text/html",
+          "accessURL": "https://dataset.address-br.digital.go.jp/documents/d21"
+        },
+        {
+          "@type": "dcat:Distribution",
+          "title": "ArcGIS GeoService",
+          "format": "ArcGIS GeoServices REST API",
+          "mediaType": "application/json",
+          "accessURL": "https://gov-csv-export-public.s3.ap-northeast-1.amazonaws.com/mt_town/city/mt_town_city131016.csv.zip"
+        }
+      ]
+    }
+  ]
+}
