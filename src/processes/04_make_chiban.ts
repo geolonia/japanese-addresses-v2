@@ -161,7 +161,8 @@ export async function processChibanCity(task: ChibanCityTask): Promise<WorkerLog
   const apiData: ChibanApi = [];
   let currentChibanList: SingleChiban[] = [];
   let readCount = 0;
-  // 町字を引けずに出力しなかった行。別の市区町村の行と、町字マスターに無い machiaza_id の行に分けて数える
+  // 町字を引けずに出力しなかった行。別の市区町村の行と、町字マスターに無い machiaza_id の行に分けて数える。
+  // lgCodes で絞ったときは、対象外の lg_code の行は streamCSVForKey が先に捨てるので、読んだ行にも入らない
   let otherCityCount = 0;
   const unknownMachiAza = new Map<string, number>();
   for await (const raw of rawData) {

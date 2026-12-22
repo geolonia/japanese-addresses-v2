@@ -19,8 +19,9 @@ export function availableMemoryBytes(
   return constrainedBytes ? Math.min(totalMemBytes, constrainedBytes) : totalMemBytes;
 }
 
-// ワーカー 1 つのヒープ(old generation)の上限。超えたワーカーは、プロセス全体を落とさずに
-// ERR_WORKER_OUT_OF_MEMORY で失敗する。Buffer(zip や展開した CSV)はヒープの外なので数えない。
+// ワーカー 1 つのヒープ(old generation)の上限。超えたワーカーは、多くの場合、プロセス全体を落とさずに
+// ERR_WORKER_OUT_OF_MEMORY で失敗する(大きな Map の拡張など、一度に大きく確保して超えたときは、
+// V8 の FATAL ERROR でプロセスごと落ちることがある)。Buffer(zip や展開した CSV)はヒープの外なので数えない。
 // Node を --max-old-space-size 付きで起動すると、そのフラグがワーカーにも効いてこの上限は無視されるため、
 // package.json の run:03・run:04 では付けない。
 // 全国で最も大きかったのは 03 のワーカーで、GC の後に残る量が約 1.4GB だった(04 のワーカーは約 0.3GB)。
