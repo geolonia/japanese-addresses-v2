@@ -11,6 +11,7 @@ import { rawToMachiAza } from './02_machi_aza.js';
 import { CHIBAN_COLUMNS, CHIBAN_POS_COLUMNS, ChibanColumns, ChibanPosColumns } from '../lib/abr_data/chiban.js';
 import { mergeDataLeftJoin } from '../lib/abr_data/index.js';
 import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
+import { writeFileAtomic } from '../lib/atomic_write.js';
 import { cachedFilePath } from '../lib/abr_cache.js';
 import { findManifestFile, loadManifest, prefCodesInManifest } from '../lib/manifest.js';
 import { emptyWorkerLog, stdoutProgressOutput, TaskProgress, type WorkerLog } from '../lib/progress.js';
@@ -87,8 +88,7 @@ async function outputChibanData(outDir: string, outFilename: string, apiData: Ch
 
   const outFileTXT = path.join(outDir, 'ja', outFilename + '-地番.txt');
   const txt = serializeApiDataTxt(apiData);
-  await fs.promises.mkdir(path.dirname(outFileTXT), { recursive: true });
-  await fs.promises.writeFile(outFileTXT, txt.data);
+  await writeFileAtomic(outFileTXT, txt.data);
 
   return `${outFilename}: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の地番を出力した`;
 }
@@ -160,9 +160,19 @@ export async function processChibanCity(task: ChibanCityTask): Promise<WorkerLog
   let currentMachiAza: MachiAzaData | undefined = undefined;
   const apiData: ChibanApi = [];
   let currentChibanList: SingleChiban[] = [];
+  let readCount = 0;
+  // 町字を引けずに出力しなかった行。別の市区町村の行と、町字マスターに無い machiaza_id の行に分けて数える
+  let otherCityCount = 0;
+  const unknownMachiAza = new Map<string, number>();
   for await (const raw of rawData) {
+    readCount++;
     const maEntry = machiAzaDataByCode.get(`${raw.lg_code}|${raw.machiaza_id}`);
     if (!maEntry) {
+      if (raw.lg_code !== lgCode) {
+        otherCityCount++;
+      } else {
+        unknownMachiAza.set(raw.machiaza_id, (unknownMachiAza.get(raw.machiaza_id) ?? 0) + 1);
+      }
       continue;
     }
     if (currentMachiAza && (currentMachiAza.machiaza_id !== maEntry.machiaza_id || currentMachiAza.lg_code !== maEntry.lg_code)) {
@@ -190,6 +200,23 @@ export async function processChibanCity(task: ChibanCityTask): Promise<WorkerLog
       chibans: currentChibanList,
     });
   }
+  const unknownCount = [...unknownMachiAza.values()].reduce((a, b) => a + b, 0);
+  const writtenCount = apiData.reduce((sum, { chibans }) => sum + chibans.length, 0);
+  if (readCount !== writtenCount + otherCityCount + unknownCount) {
+    throw new Error(
+      `「${searchQuery}」の行数が合いません (読んだ行 ${readCount}、書く行 ${writtenCount}、飛ばした行 ${otherCityCount + unknownCount})`,
+    );
+  }
+  if (otherCityCount > 0) {
+    log.warnings.push(`「${searchQuery}」の ${readCount} 行のうち ${otherCityCount} 行は、別の市区町村の行のため出力していません`);
+  }
+  if (unknownCount > 0) {
+    const examples = [...unknownMachiAza.keys()].slice(0, 3).join(', ');
+    log.warnings.push(
+      `「${searchQuery}」の ${readCount} 行のうち ${unknownCount} 行は、町字マスターに無い町字のため出力していません (町字ID ${unknownMachiAza.size} 件。例: ${examples})`,
+    );
+  }
+
   const line = await outputChibanData(outDir, path.join(
     ma.pref,
     `${ma.county}${ma.city}${ma.ward}`,

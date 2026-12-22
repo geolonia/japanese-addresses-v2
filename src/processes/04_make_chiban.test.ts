@@ -2,8 +2,10 @@ import assert from 'node:assert';
 import test from 'node:test';
 
 import fs from 'node:fs/promises';
-import main, { groupMachiAzaByLgCode, indexMachiAzaByCode, streamChibanRows } from './04_make_chiban.js';
+import main, { groupMachiAzaByLgCode, indexMachiAzaByCode, processChibanCity, streamChibanRows } from './04_make_chiban.js';
 import type { MachiAzaData } from '../lib/abr_data/machi_aza.js';
+import { parseCSVForKey } from '../lib/abr_reader.js';
+import { loadManifest, writeManifest } from '../lib/manifest.js';
 import { getRangesFromCSV } from './10_refresh_csv_ranges.js';
 import { setupFixtureCache } from '../test_helpers/fixture_cache.js';
 
@@ -61,5 +63,44 @@ await test.describe('with filter for 465054 (鹿児島県熊毛郡屋久島町)'
     assert.deepStrictEqual(Object.keys(first).sort(), [
       'lg_code', 'machiaza_id', 'prc_id', 'prc_num1', 'prc_num2', 'prc_num3', 'rep_lat', 'rep_lon', 'rep_srid',
     ]);
+  });
+
+  await test('it warns nothing when every row has a machi-aza', async () => {
+    const machiAzaRows = await parseCSVForKey<MachiAzaData>('town', { prefCode: '46' });
+    const log = await processChibanCity({ lgCode: '465054', outDir: './out/api_kagoshima_yakushima_count', machiAzaRows });
+    assert.deepStrictEqual(log.warnings, []);
+    assert.strictEqual(log.lines.length, 1);
+  });
+
+  // 町字を引けない行は出力されない。黙って消えないように、行数を警告に出す
+  await test('it warns about rows whose machi-aza is not in the town master', async () => {
+    const rows = await parseCSVForKey<MachiAzaData>('town', { prefCode: '46' });
+    const dropped = (await streamChibanRows('465054', true).next()).value as { machiaza_id: string };
+    const machiAzaRows = rows.filter((ma) => ma.machiaza_id !== dropped.machiaza_id);
+    const log = await processChibanCity({ lgCode: '465054', outDir: './out/api_kagoshima_yakushima_count', machiAzaRows });
+    assert.strictEqual(log.warnings.length, 1);
+    assert.match(log.warnings[0], new RegExp(`行のうち [1-9]\\d* 行は、町字マスターに無い町字のため出力していません \\(町字ID 1 件。例: ${dropped.machiaza_id}\\)`));
+  });
+
+  await test('it warns about rows of another city', async () => {
+    const cacheDir = process.env.CACHE_DIR;
+    const settings = process.env.SETTINGS_JSON;
+    const rows = await parseCSVForKey<MachiAzaData>('town', { prefCode: '46' });
+    try {
+      // 465054 の地番の zip を、別の市区町村(465011)のものとしてマニフェストに載せる
+      setupFixtureCache('processes_04_make_chiban');
+      const manifest = await loadManifest();
+      process.env.SETTINGS_JSON = JSON.stringify({ lgCodes: [] });
+      const files = manifest.files.map((f) => (f.lg_code ? { ...f, lg_code: '465011' } : f));
+      await writeManifest({ ...manifest, lg_codes: [], files });
+      const machiAzaRows = rows.map((ma) => ({ ...ma, lg_code: '465011' }));
+      const log = await processChibanCity({ lgCode: '465011', outDir: './out/api_kagoshima_yakushima_count', machiAzaRows });
+      assert.strictEqual(log.warnings.length, 1);
+      assert.match(log.warnings[0], /の (\d+) 行のうち \1 行は、別の市区町村の行のため出力していません/);
+      assert.deepStrictEqual(log.lines, []);
+    } finally {
+      process.env.CACHE_DIR = cacheDir;
+      process.env.SETTINGS_JSON = settings;
+    }
   });
 });
