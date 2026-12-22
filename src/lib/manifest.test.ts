@@ -49,6 +49,29 @@ await test('writeManifest は files をパスの昇順で書き、loadManifest �
   assert.deepStrictEqual(fs.readdirSync(path.dirname(manifestPath())).filter((f) => f.endsWith('.tmp')), []);
 });
 
+await test('ファイルが変わらない限り読み直さず、書き換えられたら読み直す', async (t) => {
+  createTempCacheDir('manifest');
+  process.env.SETTINGS_JSON = '{"lgCodes":[]}';
+  await writeManifest(sampleManifest());
+  const parse = t.mock.method(JSON, 'parse');
+  const first = await loadManifest();
+  const calls = parse.mock.callCount();
+  assert.strictEqual(await loadManifest(), first);
+  assert.strictEqual(parse.mock.callCount(), calls);
+
+  await writeManifest({ ...sampleManifest(), files: [] });
+  assert.deepStrictEqual((await loadManifest()).files, []);
+});
+
+await test('使い回しているときも、lg_codes を今の設定と比べる', async () => {
+  createTempCacheDir('manifest');
+  process.env.SETTINGS_JSON = '{"lgCodes":["^13"]}';
+  await writeManifest(sampleManifest(['^13']));
+  await loadManifest();
+  process.env.SETTINGS_JSON = '{"lgCodes":["^14"]}';
+  await assert.rejects(loadManifest(), /同じ設定で実行し直して/);
+});
+
 await test('マニフェストがないと、00 を案内するエラーになる', async () => {
   createTempCacheDir('manifest');
   await assert.rejects(loadManifest(), /00_download_latest/);
