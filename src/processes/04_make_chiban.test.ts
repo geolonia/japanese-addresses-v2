@@ -99,8 +99,8 @@ await test.describe('with filter for 465054 (鹿児島県熊毛郡屋久島町)'
       assert.match(log.warnings[0], /の (\d+) 行のうち \1 行は、別の市区町村の行のため出力していません/);
       assert.deepStrictEqual(log.lines, []);
     } finally {
-      process.env.CACHE_DIR = cacheDir;
-      process.env.SETTINGS_JSON = settings;
+      if (cacheDir === undefined) { delete process.env.CACHE_DIR; } else { process.env.CACHE_DIR = cacheDir; }
+      if (settings === undefined) { delete process.env.SETTINGS_JSON; } else { process.env.SETTINGS_JSON = settings; }
     }
   });
 });
