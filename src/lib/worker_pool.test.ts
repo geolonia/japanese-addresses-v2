@@ -2,18 +2,36 @@ import assert from 'node:assert';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
+import { Piscina } from 'piscina';
 
-import { defaultWorkerCount, orderTasksBySize, poolSize, resolveWorkerCount, runInWorkerPool, runWithConcurrency } from './worker_pool.js';
+import { availableMemoryBytes, defaultWorkerCount, orderTasksBySize, poolSize, resolveWorkerCount, runInWorkerPool, runWithConcurrency } from './worker_pool.js';
 import type { EchoResult, EchoTask } from './worker_pool_echo.test_worker.js';
 import type { MessagesTask } from './worker_pool_messages.test_worker.js';
 
-const DEFAULT = defaultWorkerCount(os.availableParallelism(), os.totalmem());
+const DEFAULT = defaultWorkerCount(os.availableParallelism(), availableMemoryBytes());
 const ECHO = new URL('./worker_pool_echo.test_worker.ts', import.meta.url);
 
 // ABR_WORKERS はワーカー数(同時実行数の上限)になる。不正値がそのまま使われると
 // 上限チェックが機能しなくなるため、既定値に落とすことを保証する。
 await test.describe('resolveWorkerCount', async () => {
+  let warnings: string[] = [];
+  test.beforeEach(() => {
+    warnings = [];
+    mock.method(console, 'warn', (message: string) => { warnings.push(message); });
+  });
+  test.afterEach(() => { mock.restoreAll(); });
+
+  await test('it warns once for an invalid value, and not for unset, empty, or valid values', () => {
+    for (const raw of [undefined, '', ' ', '8']) { resolveWorkerCount(raw); }
+    assert.deepStrictEqual(warnings, []);
+    resolveWorkerCount('abc');
+    resolveWorkerCount('0');
+    assert.strictEqual(warnings.length, 2);
+    assert.match(warnings[0], /ABR_WORKERS .*abc/);
+    assert.match(warnings[1], new RegExp(`既定値の ${DEFAULT} を`));
+  });
+
   await test('it uses a valid positive integer as-is', () => {
     assert.equal(resolveWorkerCount('1'), 1);
     assert.equal(resolveWorkerCount('8'), 8);
@@ -244,6 +262,40 @@ await test.describe('runInWorkerPool', async () => {
   });
 });
 
+await test.describe('runInWorkerPool when a worker breaks', async () => {
+  // 手の空いたワーカーは piscina の中で同期的に待っていて、テスト用のワーカーからはこの例外を起こせないので、
+  // piscina の 'error' イベントを直接起こす。リスナーがないと emit がその場で例外を投げる
+  await test('it reports an error thrown outside a task, after in-flight tasks finish', async (t) => {
+    let started = 0;
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- 下で this を渡して呼ぶ
+    const run = Piscina.prototype.run;
+    t.mock.method(Piscina.prototype, 'run', function (this: Piscina, ...args: Parameters<typeof run>) {
+      started++;
+      setTimeout(() => this.emit('error', new Error('failed outside a task')), 50);
+      return run.apply(this, args);
+    });
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'worker-pool-'));
+    const file = path.join(dir, 'slow.txt');
+    try {
+      await assert.rejects(
+        runInWorkerPool<EchoTask, EchoResult>(ECHO, [{ value: 1, delayMs: 300, file }, { value: 2 }], { workers: 1 }),
+        /failed outside a task/,
+      );
+      assert.strictEqual(await fs.readFile(file, 'utf8'), '1');
+      assert.strictEqual(started, 1);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  await test('it stops only the worker that exceeds the heap limit, and says so', async () => {
+    await assert.rejects(
+      runInWorkerPool<EchoTask, EchoResult>(ECHO, [{ value: 1, fillHeap: true }], { workers: 1, maxHeapMb: 64 }),
+      /ヒープが上限の 64MB を超えました/,
+    );
+  });
+});
+
 await test.describe('runInWorkerPool with onMessage', async () => {
   const MESSAGES = new URL('./worker_pool_messages.test_worker.ts', import.meta.url);
 
@@ -304,6 +356,17 @@ await test.describe('defaultWorkerCount', async () => {
   await test('it never goes below 1', () => {
     assert.strictEqual(defaultWorkerCount(1, 16 * GiB), 1);
     assert.strictEqual(defaultWorkerCount(4, 1 * GiB), 1);
+  });
+});
+
+await test.describe('availableMemoryBytes', async () => {
+  await test('it uses the container limit when it is smaller than the physical memory', () => {
+    assert.strictEqual(availableMemoryBytes(64 * GiB, 8 * GiB), 8 * GiB);
+  });
+
+  await test('it ignores a missing limit, whether reported as 0 or as a huge number', () => {
+    assert.strictEqual(availableMemoryBytes(16 * GiB, 0), 16 * GiB);
+    assert.strictEqual(availableMemoryBytes(16 * GiB, 2 ** 63), 16 * GiB);
   });
 });
 
