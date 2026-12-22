@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ABR_SOURCES, getAbrSource, matchSourcePath, sourcePath, type AbrSource } from '../lib/abr_sources.js';
+import { ABR_SOURCES, getAbrSource, matchSourcePath, sourcePath, type AbrSource, type AbrSourceKey } from '../lib/abr_sources.js';
 import { FEED_URL, parseFeed, type FeedEntry } from '../lib/abr_feed.js';
 import { cachedFilePath, downloadToCache, getCacheDir, isCacheFresh, type DownloadOptions } from '../lib/abr_cache.js';
 import { extractCSVRecords } from '../lib/abr_reader.js';
+import { findMissingCityZips, type CityMasterRow } from '../lib/expected_city_zips.js';
 import { fetchWithRetry } from '../lib/fetch_with_retry.js';
 import { manifestPath, settingsLgCodes, writeManifest, type ManifestFile } from '../lib/manifest.js';
 import { DownloadProgress, stdoutProgressOutput } from '../lib/progress.js';
@@ -172,16 +173,19 @@ async function fetchFeed(): Promise<{ feed: Map<string, FeedEntry>; fetchedAt: s
   }
 }
 
-// 市区町村マスター(全国)を lgCodes で絞った行の都道府県コード
-async function readCityPrefCodes(relPath: string, settings: ParsedSettings): Promise<Set<string>> {
-  const prefCodes = new Set<string>();
+// 市区町村マスター(全国)の全行
+async function readCityMaster(relPath: string): Promise<CityMasterRow[]> {
   const zip = await fs.promises.readFile(cachedFilePath(relPath));
-  for await (const row of extractCSVRecords<{ lg_code: string }>(zip)) {
-    if (lgCodeMatch(settings, row.lg_code)) {
-      prefCodes.add(row.lg_code.slice(0, 2));
-    }
+  return Array.fromAsync(extractCSVRecords<CityMasterRow>(zip, ['lg_code', 'pref', 'county', 'city', 'ward']));
+}
+
+// 期待される市区町村単位の zip がフィードに無ければ警告する。配信をやめただけのこともあるので、エラーにはしない
+function warnMissingCityZips(feed: Map<string, FeedEntry>, cityRows: CityMasterRow[], settings: ParsedSettings): void {
+  const labels: Partial<Record<AbrSourceKey, string>> = { parcel: '地番マスター', parcel_pos: '地番マスター位置参照拡張' };
+  for (const { key, cities } of findMissingCityZips(feed, cityRows, settings)) {
+    const examples = cities.slice(0, 10).join(', ') + (cities.length > 10 ? ' ほか' : '');
+    console.warn(`「${labels[key] ?? key}」がフィードに無い市区町村が ${cities.length} 件あります: ${examples}。フィードが欠けている可能性があります`);
   }
-  return prefCodes;
 }
 
 // 01〜04 と同じ形にそろえるため argv を受け取るが、使わない
@@ -215,7 +219,11 @@ async function main(_argv: string[]): Promise<void> {
     const summary = cityProgress.finish();
     if (cityState !== 'fresh') logStep(`市区町村マスター(全国)を取得しました (${summary})`);
   }
-  const cityPrefCodes = await readCityPrefCodes(city.path, settings);
+  const cityRows = await readCityMaster(city.path);
+  const cityPrefCodes = new Set(
+    cityRows.filter((row) => lgCodeMatch(settings, row.lg_code)).map((row) => row.lg_code.slice(0, 2)),
+  );
+  warnMissingCityZips(feed, cityRows, settings);
 
   const rest = selectRequiredFiles(feed, settings, cityPrefCodes).filter((f) => f.path !== city.path);
   const plans = await Promise.all(rest.map(async (file) => ({ file, state: await cacheState(file) })));

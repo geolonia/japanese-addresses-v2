@@ -232,7 +232,11 @@ await test('地番の位置参照拡張がない市区町村は、エラーに�
   await withMockAgent(async (agent) => {
     mockFeed(agent, feed);
     mockZips(agent, feed, paths);
-    await runMain(['131059']);
+    const logs = await runMain(['131059']);
+    // 文京区は、位置参照拡張が無いと分かっている市区町村ではないので、警告する
+    assert.deepEqual(logs.filter((l) => /フィードに無い市区町村/.test(l)), [
+      '「地番マスター位置参照拡張」がフィードに無い市区町村が 1 件あります: 131059 東京都文京区。フィードが欠けている可能性があります',
+    ]);
     agent.assertNoPendingInterceptors();
   });
   const manifest = readManifest();
