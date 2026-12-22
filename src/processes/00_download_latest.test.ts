@@ -440,7 +440,7 @@ await test('必要な zip の URL が https でなければエラーになる', 
   createTempCacheDir('dl00_scheme');
   const feed = loadFeed();
   const target = 'mt_town/pref/mt_town_pref13.csv.zip';
-  placeCache(TOWN_ALL, lastModifiedOf(feed, TOWN_ALL));
+  placeCache(CITY_ALL, lastModifiedOf(feed, CITY_ALL));
   const dist = findDataset(feed, target).distribution.find((d) => d.accessURL.endsWith('.csv.zip'))!;
   dist.accessURL = `http://data.address-br.digital.go.jp/${target}`;
   await withMockAgent(async (agent) => {
