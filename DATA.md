@@ -10,8 +10,6 @@
 * 町字マスター (位置参照拡張とセットのものは全国データなし、それぞれの都道府県個別でダウンロード)
   * (都道府県) `mt_town_prefXX`, 位置参照拡張 `mt_town_pos_prefXX`
   * [北海道 町字マスター (`mt_town_pref01`)](https://dataset.address-br.digital.go.jp/documents/b9cfb40acf6d4986b49d3d467d491551/about), [位置参照拡張 (`mt_town_pos_pref01`)](https://dataset.address-br.digital.go.jp/documents/9cdc66c63cd44df0a76b8df4c95e1446/about)
-* [全国 町字マスター (`mt_town_all`)](https://dataset.address-br.digital.go.jp/documents/b80e77a0e2d24e5692be4af885eb3de7/about)
-  * ※以下の住居表示-住居マスター・地番マスター変換時に一時的に利用
 * 住居表示-住居マスター (全国データなし、それぞれの都道府県個別でダウンロード)
   * (都道府県) `mt_rsdtdsp_rsdt_prefXX`, 位置参照拡張 `mt_rsdtdsp_rsdt_pos_prefXX`
   * [北海道 住居表示-住居マスター (`mt_rsdtdsp_rsdt_pref01`)](https://dataset.address-br.digital.go.jp/documents/0ebf085bd6354742b9755b36e20612d9/about), [位置参照拡張 (`mt_rsdtdsp_rsdt_pos_pref01`)](https://dataset.address-br.digital.go.jp/documents/2d3a458126c649d19d5f13cc90dc2a60/about)

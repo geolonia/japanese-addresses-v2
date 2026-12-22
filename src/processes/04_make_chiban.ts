@@ -3,37 +3,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import cliProgress from 'cli-progress';
-
-import { hasSourceFile, parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
+import { hasSourceFile, streamCSVForKey } from '../lib/abr_reader.js';
 import { machiAzaName, SingleChiban, SingleMachiAza } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
 import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
 import { rawToMachiAza } from './02_machi_aza.js';
-import { ChibanData, ChibanPosData } from '../lib/abr_data/chiban.js';
+import { CHIBAN_COLUMNS, CHIBAN_POS_COLUMNS, ChibanColumns, ChibanPosColumns } from '../lib/abr_data/chiban.js';
 import { mergeDataLeftJoin } from '../lib/abr_data/index.js';
+import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
+import { cachedFilePath } from '../lib/abr_cache.js';
+import { findManifestFile, loadManifest, prefCodesInManifest } from '../lib/manifest.js';
+import { emptyWorkerLog, stdoutProgressOutput, TaskProgress, type WorkerLog } from '../lib/progress.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
-const DEFAULT_CONCURRENCY = 4;
-
-// 不正値をそのまま使うと main 内の `executing.size >= CONCURRENCY` が常に false になり
-// 同時実行数の上限が消えて、全市区町村の processCity が一斉に走ってしまう
-// (8GB ヒープでも足りない)。0 や負値は逆に毎回待機して直列化する。
-// parseInt は末尾の不正文字を切り捨てるため ('1000workers' → 1000、'1.5' → 1)、
-// 全体が正の整数であることを正規表現で確かめてから Number で変換する。
-// 桁数が多すぎる入力は Number が Infinity を返し (`'9'.repeat(400)` など)、
-// `Infinity > 0` は真なので上限消滅と同じ結果になる。isSafeInteger で弾く。
-export function resolveConcurrency(raw: string | undefined): number {
-  const trimmed = raw?.trim() ?? '';
-  if (!/^\d+$/.test(trimmed)) {
-    return DEFAULT_CONCURRENCY;
-  }
-  const parsed = Number(trimmed);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_CONCURRENCY;
-}
-
-const CONCURRENCY = resolveConcurrency(process.env.CHIBAN_CONCURRENCY);
-
 type ChibanApi = {
   machiAza: SingleMachiAza;
   chibans: SingleChiban[];
@@ -97,9 +79,10 @@ function serializeApiDataTxt(apiData: ChibanApi): { headerIterations: number, he
   };
 }
 
-async function outputChibanData(outDir: string, outFilename: string, apiData: ChibanApi) {
+// 書き出した .txt の 1 行の報告を返す。町字が 1 つもなければ書かずに undefined
+async function outputChibanData(outDir: string, outFilename: string, apiData: ChibanApi): Promise<string | undefined> {
   if (apiData.length === 0) {
-    return;
+    return undefined;
   }
 
   const outFileTXT = path.join(outDir, 'ja', outFilename + '-地番.txt');
@@ -107,14 +90,51 @@ async function outputChibanData(outDir: string, outFilename: string, apiData: Ch
   await fs.promises.mkdir(path.dirname(outFileTXT), { recursive: true });
   await fs.promises.writeFile(outFileTXT, txt.data);
 
-  console.log(`${outFilename}: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の地番を出力した`);
+  return `${outFilename}: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の地番を出力した`;
 }
 
-async function processCity(
-  ma: MachiAzaData,
-  machiAzaDataByCode: Map<string, MachiAzaData>,
-  outDir: string,
-): Promise<void> {
+// 市区町村 1 つ分の地番と位置参照を結合した行。位置参照拡張が無ければ地番だけ
+export function streamChibanRows(lgCode: string, hasPos: boolean) {
+  const mainStream = streamCSVForKey<ChibanColumns>('parcel', { lgCode }, CHIBAN_COLUMNS);
+  const posStream = hasPos ?
+    streamCSVForKey<ChibanPosColumns>('parcel_pos', { lgCode }, CHIBAN_POS_COLUMNS)
+    :
+    (async function*() {})();
+  return mergeDataLeftJoin(mainStream, posStream, ['lg_code', 'machiaza_id', 'prc_id'], 'last');
+}
+
+export type ChibanCityTask = {
+  lgCode: string;
+  outDir: string;
+  /** その市区町村の町字マスターの行だけ(元の順) */
+  machiAzaRows: MachiAzaData[];
+};
+
+// 町字マスターの行を lg_code ごとに分ける。市区町村の順も、市区町村の中の行の順も元のまま
+export function groupMachiAzaByLgCode(rows: MachiAzaData[]): Map<string, MachiAzaData[]> {
+  const groups = new Map<string, MachiAzaData[]>();
+  for (const ma of rows) {
+    const group = groups.get(ma.lg_code);
+    if (group) {
+      group.push(ma);
+    } else {
+      groups.set(ma.lg_code, [ma]);
+    }
+  }
+  return groups;
+}
+
+// 町字を (lg_code, machiaza_id) で引く。ABR の町字マスターには同じキーの行があり、後ろの行を使う
+export function indexMachiAzaByCode(rows: MachiAzaData[]): Map<string, MachiAzaData> {
+  return new Map(rows.map((ma) => [`${ma.lg_code}|${ma.machiaza_id}`, ma]));
+}
+
+// 市区町村 1 つ分の地番を -地番.txt に書き出す(ワーカーで動く)。出したい行は返して、本体が出す
+export async function processChibanCity(task: ChibanCityTask): Promise<WorkerLog> {
+  const log = emptyWorkerLog();
+  const { outDir } = task;
+  const ma = task.machiAzaRows[0];
+  const machiAzaDataByCode = indexMachiAzaByCode(task.machiAzaRows);
   let area = `${ma.pref} ${ma.county}${ma.city}`;
   if (ma.ward !== '') {
     area += ma.ward;
@@ -126,23 +146,16 @@ async function processCity(
 
   if (!hasChiban) {
     // 地番マスター自体が無いとこの市区町村は丸ごと出力されない
-    console.error(`Insufficient data found for ${searchQuery} (地番マスター)`);
-    return;
+    log.warnings.push(`Insufficient data found for ${searchQuery} (地番マスター)`);
+    return log;
   }
 
   if (!hasChibanPos) {
     // 位置参照拡張が配信されていない市区町村もあるため、座標なしで続行する
-    console.warn(`「${area} 地番マスター位置参照拡張」は配信されていないため、座標なしで出力します`);
+    log.warnings.push(`「${area} 地番マスター位置参照拡張」は配信されていないため、座標なしで出力します`);
   }
 
-  const mainStream = streamCSVForKey<ChibanData>('parcel', { lgCode });
-  const posStream = hasChibanPos ?
-    streamCSVForKey<ChibanPosData>('parcel_pos', { lgCode })
-    :
-    // 位置参照拡張データが無い場合もある
-    (async function*() {})();
-
-  const rawData = mergeDataLeftJoin(mainStream, posStream, ['lg_code', 'machiaza_id', 'prc_id'], true);
+  const rawData = streamChibanRows(lgCode, hasChibanPos);
 
   let currentMachiAza: MachiAzaData | undefined = undefined;
   const apiData: ChibanApi = [];
@@ -177,46 +190,12 @@ async function processCity(
       chibans: currentChibanList,
     });
   }
-  await outputChibanData(outDir, path.join(
+  const line = await outputChibanData(outDir, path.join(
     ma.pref,
     `${ma.county}${ma.city}${ma.ward}`,
   ), apiData);
-}
-
-// items を最大 concurrency 個まで並行して worker に流す。
-// worker が reject したら、実行中の worker を待ってから最初の例外を投げ直す。
-// ここで待たずに抜けると、呼び出し元 (src/04_make_chiban.ts) の process.exit(1) が
-// 書き込み中の -地番.txt を切り捨て、ヘッダーだけが揃った壊れたファイルが残る。
-// その状態で 10_refresh_csv_ranges を通すと実体の無い領域を指す csv_ranges ができる。
-// 失敗以降の市区町村を起動しない (= 中断する) 方針は変えない。全国分が欠けたまま
-// 完走するほうが気付きにくいため。
-export async function runWithConcurrency<T>(
-  items: Iterable<T>,
-  concurrency: number,
-  worker: (item: T) => Promise<void>,
-  onSettled?: () => void,
-): Promise<void> {
-  const executing = new Set<Promise<void>>();
-  try {
-    for (const item of items) {
-      const p: Promise<void> = worker(item)
-        .finally(() => {
-          executing.delete(p);
-          onSettled?.();
-        });
-      executing.add(p);
-      if (executing.size >= concurrency) {
-        await Promise.race(executing);
-      }
-    }
-    await Promise.all(executing);
-  } catch (e) {
-    // 失敗した worker は .finally で executing から外れているため、ここで待つのは
-    // 実行中の残りだけ。allSettled は追加の失敗でも reject しないので、
-    // 最初の例外をそのまま投げ直せる。
-    await Promise.allSettled(executing);
-    throw e;
-  }
+  if (line !== undefined) log.lines.push(line);
+  return log;
 }
 
 async function main(argv: string[]) {
@@ -224,42 +203,55 @@ async function main(argv: string[]) {
   fs.mkdirSync(outDir, { recursive: true });
 
   console.log('事前準備: 町字データを取得中...');
-  const machiAzaData = await parseCSVForKey<MachiAzaData>('town_all'); // 市区町村 & 町字
-  const machiAzaDataByCode = new Map(machiAzaData.map((ma) => [
-    `${ma.lg_code}|${ma.machiaza_id}`,
-    ma
-  ]));
-
-  // One representative entry per lg_code, in encounter order.
-  const seenLgCodes = new Set<string>();
-  const machiAzas: MachiAzaData[] = [];
-  for (const ma of machiAzaData) {
-    if (seenLgCodes.has(ma.lg_code)) continue;
-    seenLgCodes.add(ma.lg_code);
-    machiAzas.push(ma);
+  // 00 が lgCodes から選んだ都道府県の町字マスターを、都道府県コードの順に読む
+  const manifest = await loadManifest();
+  const machiAzaData: MachiAzaData[] = [];
+  for (const prefCode of prefCodesInManifest(manifest)) {
+    for await (const ma of streamCSVForKey<MachiAzaData>('town', { prefCode })) {
+      machiAzaData.push(ma);
+    }
   }
-  console.log('事前準備: 町字データを取得しました');
+  const tasks: ChibanCityTask[] = [...groupMachiAzaByLgCode(machiAzaData)].map(([lgCode, machiAzaRows]) => ({
+    lgCode, outDir, machiAzaRows,
+  }));
+  // 地番の zip の大きい市区町村から配る。zip が無い市区町村は 0 として最後に回す
+  const zipSize = (task: ChibanCityTask) => {
+    const file = findManifestFile(manifest, 'parcel', { lgCode: task.lgCode });
+    if (!file) { return 0; }
+    try {
+      return fs.statSync(cachedFilePath(file.path)).size;
+    } catch {
+      return 0;
+    }
+  };
+  const orderedTasks = orderTasksBySize(tasks, zipSize);
+  console.log(`事前準備: 町字データを取得しました (${orderedTasks.length} 市区町村)`);
 
-  const progress = new cliProgress.SingleBar({
-    format: ' {bar} {percentage}% | ETA: {eta_formatted} | {value}/{total}',
-    barCompleteChar: '█',
-    barIncompleteChar: '░',
-    etaBuffer: 30,
-    fps: 2,
-    // No-TTY output is required for CI/CD environments
-    noTTYOutput: true,
-  });
-  progress.start(machiAzas.length, 0);
+  const weights = new Map(orderedTasks.map((task) => [task, zipSize(task)]));
+  const progress = new TaskProgress([...weights.values()], '市区町村', stdoutProgressOutput());
+  let summary: string;
   try {
-    await runWithConcurrency(
-      machiAzas,
-      CONCURRENCY,
-      (ma) => processCity(ma, machiAzaDataByCode, outDir),
-      () => progress.increment(),
+    await runInWorkerPool<ChibanCityTask, WorkerLog>(
+      new URL('./04_chiban_worker.ts', import.meta.url),
+      orderedTasks,
+      {
+        onSettled: (log, task) => {
+          progress.print(log);
+          progress.taskDone(weights.get(task) ?? 0, cityLabel(task));
+        },
+      },
     );
   } finally {
-    progress.stop();
+    // 失敗しても進捗行を消してからエラーを出す
+    summary = progress.finish();
   }
+  console.log(`地番を出力しました (${summary})`);
+}
+
+// 進捗行に添える市区町村名
+function cityLabel(task: ChibanCityTask): string {
+  const ma = task.machiAzaRows[0];
+  return `${ma.pref}${ma.county}${ma.city}${ma.ward}`;
 }
 
 export default main;

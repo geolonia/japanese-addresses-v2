@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ABR_SOURCES, matchSourcePath, sourcePath, type AbrSource } from '../lib/abr_sources.js';
+import { ABR_SOURCES, getAbrSource, matchSourcePath, sourcePath, type AbrSource } from '../lib/abr_sources.js';
 import { FEED_URL, parseFeed, type FeedEntry } from '../lib/abr_feed.js';
 import { cachedFilePath, downloadToCache, getCacheDir, isCacheFresh, type DownloadOptions } from '../lib/abr_cache.js';
 import { extractCSVRecords } from '../lib/abr_reader.js';
@@ -63,14 +63,14 @@ function requiredFile(
 /**
  * 必要な zip の一覧を決める(設計書 5.1・5.2)。
  * - 全国単位: 常に取る
- * - 都道府県単位: `${PP}000` が lgCodes に合う都道府県と、町字マスター(town_all)を
+ * - 都道府県単位: `${PP}000` が lgCodes に合う都道府県と、市区町村マスター(city)を
  *   lgCodes で絞った行の都道府県の和集合
  * - 市区町村単位: フィードにあるもののうち、lgCodes に合うもの(なくてもエラーにしない)
  */
 export function selectRequiredFiles(
   feed: Map<string, FeedEntry>,
   settings: ParsedSettings,
-  townAllPrefCodes: Set<string>,
+  cityPrefCodes: Set<string>,
 ): ManifestFile[] {
   const files: ManifestFile[] = [];
 
@@ -78,7 +78,7 @@ export function selectRequiredFiles(
     files.push(requiredFile(feed, source));
   }
 
-  const prefCodes = PREF_CODES.filter((pp) => lgCodeMatch(settings, `${pp}000`) || townAllPrefCodes.has(pp));
+  const prefCodes = PREF_CODES.filter((pp) => lgCodeMatch(settings, `${pp}000`) || cityPrefCodes.has(pp));
   for (const prefCode of prefCodes) {
     for (const source of ABR_SOURCES.filter((s) => s.unit === 'pref')) {
       files.push(requiredFile(feed, source, { prefCode }));
@@ -172,8 +172,8 @@ async function fetchFeed(): Promise<{ feed: Map<string, FeedEntry>; fetchedAt: s
   }
 }
 
-// 町字マスター(全国)を lgCodes で絞った行の都道府県コード
-async function readTownAllPrefCodes(relPath: string, settings: ParsedSettings): Promise<Set<string>> {
+// 市区町村マスター(全国)を lgCodes で絞った行の都道府県コード
+async function readCityPrefCodes(relPath: string, settings: ParsedSettings): Promise<Set<string>> {
   const prefCodes = new Set<string>();
   const zip = await fs.promises.readFile(cachedFilePath(relPath));
   for await (const row of extractCSVRecords<{ lg_code: string }>(zip)) {
@@ -197,27 +197,27 @@ async function main(_argv: string[]): Promise<void> {
   const urlOf = (file: ManifestFile) => feed.get(file.path)!.url;
   const counts: Record<CacheState, number> = { new: 0, stale: 0, fresh: 0 };
 
-  // 都道府県の選択に町字マスターの中身を使うので、最初に最新にする
-  const townAllPlan = requiredFile(feed, ABR_SOURCES.find((s) => s.key === 'town_all')!);
-  const townAllState = await cacheState(townAllPlan);
-  counts[townAllState]++;
-  if (townAllState === 'fresh') {
-    logStep('町字マスター(全国)は最新です');
+  // 都道府県の選択に市区町村マスターの中身を使うので、最初に最新にする
+  const cityPlan = requiredFile(feed, getAbrSource('city'));
+  const cityState = await cacheState(cityPlan);
+  counts[cityState]++;
+  if (cityState === 'fresh') {
+    logStep('市区町村マスター(全国)は最新です');
   } else {
-    logStep('町字マスター(全国)を取得しています');
+    logStep('市区町村マスター(全国)を取得しています');
   }
-  const townAllProgress = newProgress(1);
-  let townAll: ManifestFile;
+  const cityProgress = newProgress(1);
+  let city: ManifestFile;
   try {
-    townAll = await ensureFresh(townAllPlan, urlOf(townAllPlan), townAllState, townAllProgress);
+    city = await ensureFresh(cityPlan, urlOf(cityPlan), cityState, cityProgress);
   } finally {
     // 失敗しても進捗行を消してからエラーを出す
-    const summary = townAllProgress.finish();
-    if (townAllState !== 'fresh') logStep(`町字マスター(全国)を取得しました (${summary})`);
+    const summary = cityProgress.finish();
+    if (cityState !== 'fresh') logStep(`市区町村マスター(全国)を取得しました (${summary})`);
   }
-  const townAllPrefCodes = await readTownAllPrefCodes(townAll.path, settings);
+  const cityPrefCodes = await readCityPrefCodes(city.path, settings);
 
-  const rest = selectRequiredFiles(feed, settings, townAllPrefCodes).filter((f) => f.path !== townAll.path);
+  const rest = selectRequiredFiles(feed, settings, cityPrefCodes).filter((f) => f.path !== city.path);
   const plans = await Promise.all(rest.map(async (file) => ({ file, state: await cacheState(file) })));
   for (const { state } of plans) counts[state]++;
 
@@ -236,7 +236,7 @@ async function main(_argv: string[]): Promise<void> {
     throw new Error(`${failures.length} 件のダウンロードに失敗しました\n${failures.join('\n')}`);
   }
 
-  const files = [townAll, ...results.map((r) => (r as PromiseFulfilledResult<ManifestFile>).value)];
+  const files = [city, ...results.map((r) => (r as PromiseFulfilledResult<ManifestFile>).value)];
   await writeManifest({ feed_fetched_at: fetchedAt, lg_codes: settingsLgCodes(settings), files });
 
   console.log(`新規: ${counts.new} 件 / 取り直し: ${counts.stale} 件 / 最新: ${counts.fresh} 件`);

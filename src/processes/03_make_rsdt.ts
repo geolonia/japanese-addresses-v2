@@ -1,13 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { combineCSVParserIterators, CSVParserIterator, parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
-import { mergeRsdtdspRsdtData, RsdtdspRsdtData, RsdtdspRsdtPosData } from '../lib/abr_data/rsdtdsp_rsdt.js';
+import { parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
+import { mergeRsdtdspRsdtData, RSDT_COLUMNS, RSDT_POS_COLUMNS, RsdtdspRsdtColumns, RsdtdspRsdtPosColumns } from '../lib/abr_data/rsdtdsp_rsdt.js';
 import { machiAzaName, RsdtApi, SingleRsdt } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
 import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
 import { rawToMachiAza } from './02_machi_aza.js';
-import { loadSettings } from '../lib/settings.js';
-import { prefectureNameCodes } from '../lib/prefecture_name_codes.js';
+import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
+import { cachedFilePath } from '../lib/abr_cache.js';
+import { findManifestFile, loadManifest, prefCodesInManifest } from '../lib/manifest.js';
+import { stdoutProgressOutput, TaskProgress } from '../lib/progress.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
 // const HEADER_PBF_CHUNK_SIZE = 8_192;
@@ -136,7 +138,8 @@ function serializeApiDataTxt(apiData: RsdtApi): { headerIterations: number, head
 //   return Buffer.concat([header, ...outSections]);
 // }
 
-async function outputRsdtData(outDir: string, outFilename: string, apiData: RsdtApi) {
+// 書き出した .txt の 1 行の報告を返す
+async function outputRsdtData(outDir: string, outFilename: string, apiData: RsdtApi): Promise<string> {
   // const machiAzaJSON = path.join(outDir, 'ja', outFilename + '.json');
   // fs.mkdirSync(path.dirname(machiAzaJSON), { recursive: true });
   // fs.writeFileSync(outFileJSON, JSON.stringify(apiData));
@@ -149,37 +152,54 @@ async function outputRsdtData(outDir: string, outFilename: string, apiData: Rsdt
   // const outFilePbf = path.join(outDir, 'ja', outFilename + '.pbf');
   // fs.writeFileSync(outFilePbf, serializeApiDataPbf(apiData));
 
-  console.log(`${outFilename}-住居表示: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の住居表示を出力した`);
+  return `${outFilename}-住居表示: ${apiData.length.toString(10).padEnd(4, ' ')} 件の町字の住居表示を出力した`;
 }
 
-async function main(argv: string[]) {
-  const outDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
-  fs.mkdirSync(outDir, { recursive: true });
+export type RsdtPrefTask = {
+  prefCode: string;
+  outDir: string;
+};
 
-  const machiAzaData = await parseCSVForKey<MachiAzaData>('town_all'); // 市区町村 & 町字
-  const machiAzaDataByCode = new Map(machiAzaData.map((city) => [
+/** ワーカーが市区町村の -住居表示.txt を 1 つ書くたびに本体へ送るもの */
+export type RsdtCityDone = {
+  lgCode: string;
+  /** 進捗行に添える名前。例: 東京都文京区 */
+  name: string;
+  /** 出力した旨の 1 行 */
+  line: string;
+};
+
+// 都道府県 1 つ分の住居表示と位置参照を結合した行
+export function streamRsdtRows(prefCode: string) {
+  const mainStream = streamCSVForKey<RsdtdspRsdtColumns>('rsdt', { prefCode }, RSDT_COLUMNS);
+  const posStream = streamCSVForKey<RsdtdspRsdtPosColumns>('rsdt_pos', { prefCode }, RSDT_POS_COLUMNS);
+  return mergeRsdtdspRsdtData(mainStream, posStream);
+}
+
+// 都道府県 1 つ分の住居表示を、市区町村ごとの -住居表示.txt に書き出す
+// 町字はその都道府県の町字マスター(lgCodes で絞った行)から引く。
+// 市区町村を 1 つ書くたびに onCity を呼ぶ(ワーカーでは本体に送り、本体が進捗と行を出す)
+export async function processRsdtPref(
+  { prefCode, outDir }: RsdtPrefTask,
+  onCity: (done: RsdtCityDone) => void = () => {},
+): Promise<void> {
+  const machiAzaRows = await parseCSVForKey<MachiAzaData>('town', { prefCode });
+  if (machiAzaRows.length === 0) {
+    return;
+  }
+  const machiAzaDataByCode = new Map(machiAzaRows.map((city) => [
     `${city.lg_code}|${city.machiaza_id}`,
     city
   ]));
 
-  const hasFilter = (await loadSettings()).lgCodes.length > 0;
-
-  // machiAzaData が既にフィルターされているので、そこからユニークな都道府県のみ抽出し、そのストリームのみ読み込むようにする
-  const prefs = hasFilter ? new Set(machiAzaData.map((ma) => ma.pref)) : new Set(Object.keys(prefectureNameCodes));
-
-  const mainStreams: CSVParserIterator<RsdtdspRsdtData>[] = [];
-  const posStreams: CSVParserIterator<RsdtdspRsdtPosData>[] = [];
-  for (const pref of prefs) {
-    const prefCode = prefectureNameCodes[pref];
-    mainStreams.push(streamCSVForKey<RsdtdspRsdtData>('rsdt', { prefCode }));
-    posStreams.push(streamCSVForKey<RsdtdspRsdtPosData>('rsdt_pos', { prefCode }));
-  }
-  const mainStream: CSVParserIterator<RsdtdspRsdtData> = combineCSVParserIterators(...mainStreams);
-  const posStream: CSVParserIterator<RsdtdspRsdtPosData> = combineCSVParserIterators(...posStreams);
-
-  const rawData = mergeRsdtdspRsdtData(mainStream, posStream);
+  const rawData = streamRsdtRows(prefCode);
 
   let lastOutPath: string | undefined = undefined;
+  let lastMachiAza: MachiAzaData | undefined = undefined;
+  const flush = async (ma: MachiAzaData, outPath: string, data: RsdtApi) => {
+    const line = await outputRsdtData(outDir, outPath, data);
+    onCity({ lgCode: ma.lg_code, name: `${ma.pref}${ma.county}${ma.city}${ma.ward}`, line });
+  };
 
   let apiData: RsdtApi = [];
   let currentRsdtList: SingleRsdt[] = [];
@@ -201,11 +221,12 @@ async function main(argv: string[]) {
       currentRsdtList = [];
     }
     if (lastOutPath !== thisOutPath && lastOutPath !== undefined) {
-      await outputRsdtData(outDir, lastOutPath, apiData);
+      await flush(lastMachiAza!, lastOutPath, apiData);
       apiData = [];
     }
     if (lastOutPath !== thisOutPath) {
       lastOutPath = thisOutPath;
+      lastMachiAza = ma;
     }
     if (!currentMachiAza) {
       currentMachiAza = ma;
@@ -225,8 +246,86 @@ async function main(argv: string[]) {
     });
   }
   if (lastOutPath) {
-    await outputRsdtData(outDir, lastOutPath, apiData);
+    await flush(lastMachiAza!, lastOutPath, apiData);
   }
+}
+
+// 住居表示の .txt が出ると見込む市区町村。住居表示フラグ(rsdt_addr_flg)が 0 でない町字を持つ市区町村。
+// フラグとデータは食い違うことがあるので、進捗の分母の見込みにだけ使う
+async function expectedRsdtCities(prefCode: string): Promise<Set<string>> {
+  const cities = new Set<string>();
+  for await (const ma of streamCSVForKey<MachiAzaData>('town', { prefCode }, ['lg_code', 'rsdt_addr_flg'])) {
+    if (ma.rsdt_addr_flg !== '0' && ma.rsdt_addr_flg !== '') {
+      cities.add(ma.lg_code);
+    }
+  }
+  return cities;
+}
+
+async function main(argv: string[]) {
+  const outDir = argv[2] || path.join(import.meta.dirname, '..', '..', 'out', 'api');
+  fs.mkdirSync(outDir, { recursive: true });
+
+  // 00 が lgCodes から選んだ都道府県(マニフェストに町字マスターがある都道府県)を処理する。
+  // 町字マスターは各ワーカーが都道府県ごとに読む
+  const manifest = await loadManifest();
+  const tasks: RsdtPrefTask[] = prefCodesInManifest(manifest).map((prefCode) => ({ prefCode, outDir }));
+  // 住居表示の zip の大きい都道府県から配る
+  const zipSize = (task: RsdtPrefTask) => {
+    const file = findManifestFile(manifest, 'rsdt', { prefCode: task.prefCode });
+    if (!file) { return 0; }
+    try {
+      return fs.statSync(cachedFilePath(file.path)).size;
+    } catch {
+      return 0;
+    }
+  };
+  const orderedTasks = orderTasksBySize(tasks, zipSize);
+
+  // 進捗は市区町村で数える。都道府県の zip のサイズを、見込んだ市区町村で等分して重みにする
+  console.log('事前準備: 町字データを取得中...');
+  const plans = new Map<RsdtPrefTask, { expected: Set<string>; cityWeight: number; seen: Set<string> }>();
+  const weights: number[] = [];
+  for (const task of orderedTasks) {
+    const expected = await expectedRsdtCities(task.prefCode);
+    const cityWeight = expected.size === 0 ? 0 : zipSize(task) / expected.size;
+    plans.set(task, { expected, cityWeight, seen: new Set() });
+    for (let i = 0; i < expected.size; i++) weights.push(cityWeight);
+  }
+  console.log(`事前準備: 町字データを取得しました (${orderedTasks.length} 都道府県)`);
+
+  const progress = new TaskProgress(weights, '市区町村', stdoutProgressOutput());
+  let summary: string;
+  try {
+    await runInWorkerPool<RsdtPrefTask, void, RsdtCityDone>(
+      new URL('./03_rsdt_worker.ts', import.meta.url),
+      orderedTasks,
+      {
+        onMessage: ({ lgCode, name, line }, task) => {
+          const plan = plans.get(task)!;
+          plan.seen.add(lgCode);
+          progress.log(line);
+          if (plan.expected.has(lgCode)) {
+            progress.taskDone(plan.cityWeight, name);
+          } else {
+            // フラグからは見込めなかった市区町村
+            progress.extend(1, 0);
+            progress.taskDone(0, name);
+          }
+        },
+        // 見込んだのに .txt が出なかった市区町村を、都道府県が終わった時点で済みにする
+        onSettled: (_, task) => {
+          const plan = plans.get(task)!;
+          const missing = [...plan.expected].filter((lgCode) => !plan.seen.has(lgCode)).length;
+          progress.skip(missing, missing * plan.cityWeight);
+        },
+      },
+    );
+  } finally {
+    // 失敗しても進捗行を消してからエラーを出す
+    summary = progress.finish();
+  }
+  console.log(`住居表示を出力しました (${summary})`);
 }
 
 export default main;

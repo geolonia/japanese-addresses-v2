@@ -78,11 +78,20 @@ export type RsdtdspRsdtPosData = {
   basic_rsdt_div: string;
 };
 
-export type RsdtdspRsdtDataWithPos = RsdtdspRsdtData | RsdtdspRsdtData & RsdtdspRsdtPosData;
+// 03 が位置参照から使う列(結合キーと代表点)。ほかの列は出力に使わないので読まない。
+// 住居表示の結合に使う列(blk_num など)は位置参照には無いので、結合の結果は全列を読んだときと変わらない。
+export const RSDT_POS_COLUMNS = ['lg_code', 'machiaza_id', 'blk_id', 'rsdt_id', 'rsdt2_id', 'rep_lon', 'rep_lat', 'rep_srid'] as const;
+export type RsdtdspRsdtPosColumns = Pick<RsdtdspRsdtPosData, typeof RSDT_POS_COLUMNS[number]>;
+
+// 03 が住居表示から使う列(結合キーと番号)
+export const RSDT_COLUMNS = ['lg_code', 'machiaza_id', 'blk_id', 'rsdt_id', 'rsdt2_id', 'blk_num', 'rsdt_num', 'rsdt_num2'] as const;
+export type RsdtdspRsdtColumns = Pick<RsdtdspRsdtData, typeof RSDT_COLUMNS[number]>;
+
+export type RsdtdspRsdtDataWithPos = RsdtdspRsdtColumns | RsdtdspRsdtColumns & RsdtdspRsdtPosColumns;
 
 export function mergeRsdtdspRsdtData(
-  rsdtdspRsdtData: AsyncIterableIterator<RsdtdspRsdtData>,
-  rsdtdspRsdtPosData: AsyncIterableIterator<RsdtdspRsdtPosData>
+  rsdtdspRsdtData: AsyncIterableIterator<RsdtdspRsdtColumns>,
+  rsdtdspRsdtPosData: AsyncIterableIterator<RsdtdspRsdtPosColumns>
 ): AsyncIterableIterator<RsdtdspRsdtDataWithPos> {
-  return mergeDataLeftJoin(rsdtdspRsdtData, rsdtdspRsdtPosData, ["lg_code", "machiaza_id", "blk_id", "rsdt_id", "rsdt2_id"]);
+  return mergeDataLeftJoin(rsdtdspRsdtData, rsdtdspRsdtPosData, ["lg_code", "machiaza_id", "blk_id", "rsdt_id", "rsdt2_id"], "all");
 }

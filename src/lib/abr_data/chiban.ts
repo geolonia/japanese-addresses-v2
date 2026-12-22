@@ -81,3 +81,12 @@ export type ChibanPosData = {
   /// 法務省地図_筆id
   moj_map_brushid: string;
 };
+
+// 04 が地番マスターから使う列(結合キーと地番)
+export const CHIBAN_COLUMNS = ['lg_code', 'machiaza_id', 'prc_id', 'prc_num1', 'prc_num2', 'prc_num3'] as const;
+export type ChibanColumns = Pick<ChibanData, typeof CHIBAN_COLUMNS[number]>;
+
+// 04 が位置参照拡張から使う列(結合キーと代表点)。地番の列は位置参照拡張には無いので、
+// 結合の結果は全列を読んだときと変わらない
+export const CHIBAN_POS_COLUMNS = ['lg_code', 'machiaza_id', 'prc_id', 'rep_lon', 'rep_lat', 'rep_srid'] as const;
+export type ChibanPosColumns = Pick<ChibanPosData, typeof CHIBAN_POS_COLUMNS[number]>;
