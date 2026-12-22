@@ -229,3 +229,12 @@ await test('TaskProgress は extend で分母を増やし、skip で見込んだ
   p.skip(0, 0); // 何もしない
   assert.equal(lines.length, 3);
 });
+
+await test('TaskProgress は等分した重みをまとめて skip しても、全件終われば 100% と満杯のバーを出す', () => {
+  // 10000 / 7 を 7 回足すと 10000.000000000002 になり、7 倍した 10000 と一致しない
+  const weight = 10000 / 7;
+  const { out, writes } = ttyOutput();
+  const p = new TaskProgress(Array.from({ length: 7 }, () => weight), '市区町村', out, { now: () => 0 });
+  p.skip(7, 7 * weight);
+  assert.match(writes.at(-1)!.replace(CLEAR, ''), /^\[#{20}\] 7\/7 市区町村 \(100%\)/);
+});

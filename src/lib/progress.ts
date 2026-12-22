@@ -294,7 +294,8 @@ export class TaskProgress {
 
   // 0〜1。重みがなければ件数の割合
   private fraction(): number {
-    if (this.total === 0) return 1;
+    // 重みは小数になることがあり、足し合わせた誤差で全件終わっても 1 に届かないことがあるので、件数で決める
+    if (this.done === this.total) return 1;
     if (this.totalWeight === 0) return this.done / this.total;
     return this.doneWeight / this.totalWeight;
   }
