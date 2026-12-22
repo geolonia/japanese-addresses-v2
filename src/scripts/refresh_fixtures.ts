@@ -43,8 +43,8 @@ type ProcessMain = (argv: string[]) => Promise<void>;
 const STEP_KEYS = new Map<ProcessMain, readonly AbrSourceKey[]>([
   [mainPrefCity, ['pref', 'pref_pos', 'city', 'city_pos']],
   [mainMachiAza, ['town', 'town_pos']],
-  [mainRsdt, ['town_all', 'rsdt', 'rsdt_pos']],
-  [mainChiban, ['town_all', 'parcel', 'parcel_pos']],
+  [mainRsdt, ['town', 'rsdt', 'rsdt_pos']],
+  [mainChiban, ['town', 'parcel', 'parcel_pos']],
 ]);
 
 type FixtureSpec = {

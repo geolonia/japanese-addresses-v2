@@ -13,10 +13,10 @@ import { createTempCacheDir } from '../test_helpers/fixture_cache.js';
 import { withMockAgent } from '../test_helpers/mock_agent.js';
 
 const FIXTURES = path.join(import.meta.dirname, '..', '..', 'test', 'fixtures', 'processes_00_download_latest');
-const TOWN_ALL_ZIP = fs.readFileSync(path.join(FIXTURES, 'town_all.zip'));
+const CITY_ALL_ZIP = fs.readFileSync(path.join(FIXTURES, 'city_all.zip'));
 // 中身を読まない zip は、すべて同じ小さな zip で代用する
 const DUMMY_ZIP = fs.readFileSync(path.join(FIXTURES, 'dummy.zip'));
-const TOWN_ALL = 'mt_town/mt_town_all.csv.zip';
+const CITY_ALL = 'mt_city/mt_city_all.csv.zip';
 const ZIP_HOST = 'https://data.address-br.digital.go.jp';
 
 type RawFeed = {
@@ -37,7 +37,7 @@ const lastModifiedOf = (feed: RawFeed, relPath: string): string => {
   return new Date(m[1]).toISOString();
 };
 
-const zipBody = (relPath: string) => (relPath === TOWN_ALL ? TOWN_ALL_ZIP : DUMMY_ZIP);
+const zipBody = (relPath: string) => (relPath === CITY_ALL ? CITY_ALL_ZIP : DUMMY_ZIP);
 
 function mockFeed(agent: MockAgent, feed: RawFeed) {
   agent.get('https://dataset.address-br.digital.go.jp')
@@ -102,11 +102,10 @@ async function runMain(lgCodes: string[]): Promise<string[]> {
 }
 
 const NATIONAL = [
-  'mt_city/mt_city_all.csv.zip',
+  CITY_ALL,
   'mt_city_pos/mt_city_pos_all.csv.zip',
   'mt_pref/mt_pref_all.csv.zip',
   'mt_pref_pos/mt_pref_pos_all.csv.zip',
-  TOWN_ALL,
 ];
 const prefPaths = (pp: string) => [
   `mt_town/pref/mt_town_pref${pp}.csv.zip`,
@@ -137,13 +136,13 @@ await test('キャッシュが空なら全件をダウンロードし、ファ�
     mockZips(agent, feed, PATHS_131016);
     const logs = await runMain(['131016']);
     agent.assertNoPendingInterceptors();
-    assert.ok(logs.some((l) => /新規: 11 件 \/ 取り直し: 0 件 \/ 最新: 0 件/.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /新規: 10 件 \/ 取り直し: 0 件 \/ 最新: 0 件/.test(l)), logs.join('\n'));
     // 段階の区切りと、TTY でないときの進捗行
     assert.ok(logs.includes('フィードを取得しています'), logs.join('\n'));
-    assert.ok(logs.some((l) => /^町字マスター\(全国\)を取得しました \(1 件 /.test(l)), logs.join('\n'));
-    assert.ok(logs.includes('対象 11 件: 新規 11 / 取り直し 0 / 最新 0 → 10 件をダウンロードします'), logs.join('\n'));
-    assert.ok(logs.some((l) => /^10\/10 件 \(100%\)/.test(l)), logs.join('\n'));
-    assert.ok(logs.some((l) => /^ダウンロードが終わりました \(10 件 /.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /^市区町村マスター\(全国\)を取得しました \(1 件 /.test(l)), logs.join('\n'));
+    assert.ok(logs.includes('対象 10 件: 新規 10 / 取り直し 0 / 最新 0 → 9 件をダウンロードします'), logs.join('\n'));
+    assert.ok(logs.some((l) => /^9\/9 件 \(100%\)/.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /^ダウンロードが終わりました \(9 件 /.test(l)), logs.join('\n'));
   });
   const manifest = readManifest();
   assert.equal(manifest.files.length, PATHS_131016.length);
@@ -166,9 +165,9 @@ await test('ファイル日時が最終更新日と一致する zip には通信
     mockFeed(agent, feed);
     const logs = await runMain(['131016']);
     agent.assertNoPendingInterceptors();
-    assert.ok(logs.some((l) => /新規: 0 件 \/ 取り直し: 0 件 \/ 最新: 11 件/.test(l)), logs.join('\n'));
-    assert.ok(logs.includes('町字マスター(全国)は最新です'), logs.join('\n'));
-    assert.ok(logs.includes('対象 11 件: 新規 0 / 取り直し 0 / 最新 11 → 0 件をダウンロードします'), logs.join('\n'));
+    assert.ok(logs.some((l) => /新規: 0 件 \/ 取り直し: 0 件 \/ 最新: 10 件/.test(l)), logs.join('\n'));
+    assert.ok(logs.includes('市区町村マスター(全国)は最新です'), logs.join('\n'));
+    assert.ok(logs.includes('対象 10 件: 新規 0 / 取り直し 0 / 最新 10 → 0 件をダウンロードします'), logs.join('\n'));
     assert.ok(!logs.some((l) => /ダウンロードが終わりました/.test(l)), logs.join('\n'));
   });
   const manifest = readManifest();
@@ -187,7 +186,7 @@ await test('ファイル日時が古い zip は取り直す', async () => {
     mockZips(agent, feed, [stale]);
     const logs = await runMain(['131016']);
     agent.assertNoPendingInterceptors();
-    assert.ok(logs.some((l) => /新規: 0 件 \/ 取り直し: 1 件 \/ 最新: 10 件/.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /新規: 0 件 \/ 取り直し: 1 件 \/ 最新: 9 件/.test(l)), logs.join('\n'));
   });
   assert.deepEqual(fs.readFileSync(cachedFilePath(stale)), DUMMY_ZIP);
   assert.equal(mtimeSeconds(stale), Date.parse(lastModifiedOf(feed, stale)) / 1000);
@@ -199,7 +198,7 @@ await test('必須の zip がフィードにないとエラーになる', async 
   const missing = 'mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref13.csv.zip';
   const ds = findDataset(feed, missing);
   feed.dataset = feed.dataset.filter((d) => d !== ds);
-  placeCache(TOWN_ALL, lastModifiedOf(feed, TOWN_ALL));
+  placeCache(CITY_ALL, lastModifiedOf(feed, CITY_ALL));
   await withMockAgent(async (agent) => {
     mockFeed(agent, feed);
     await assert.rejects(runMain(['131016']), (err: Error) => err.message.includes(missing));
@@ -215,7 +214,7 @@ await test('必要な zip の最終更新日が {{description}} だとエラー�
   ]) {
     createTempCacheDir('dl00_nodate');
     const feed = loadFeed();
-    placeCache(TOWN_ALL, lastModifiedOf(feed, TOWN_ALL));
+    placeCache(CITY_ALL, lastModifiedOf(feed, CITY_ALL));
     findDataset(feed, target).description = '{{description}}';
     await withMockAgent(async (agent) => {
       mockFeed(agent, feed);
@@ -262,7 +261,6 @@ await test('lgCodes ["131016"] では、13 の都道府県単位と 131016 の�
     ['pref_pos', 'mt_pref_pos/mt_pref_pos_all.csv.zip', undefined, undefined],
     ['rsdt', 'mt_rsdtdsp_rsdt/pref/mt_rsdtdsp_rsdt_pref13.csv.zip', '13', undefined],
     ['rsdt_pos', 'mt_rsdtdsp_rsdt_pos/pref/mt_rsdtdsp_rsdt_pos_pref13.csv.zip', '13', undefined],
-    ['town_all', 'mt_town/mt_town_all.csv.zip', undefined, undefined],
     ['town', 'mt_town/pref/mt_town_pref13.csv.zip', '13', undefined],
     ['town_pos', 'mt_town_pos/pref/mt_town_pos_pref13.csv.zip', '13', undefined],
   ]);
@@ -284,9 +282,9 @@ await test('lgCodes ["452092|131059"] では、45 と 13 の両方の都道府�
   assert.deepEqual(manifest.lg_codes, ['452092|131059']);
 });
 
-await test('lgCodes ["^4520"] では、町字マスターの行から 45 の都道府県単位を取る', async () => {
-  // `${PP}000` の判定では 45 は選ばれない。町字マスターに 452092 の行があるので選ばれる
-  createTempCacheDir('dl00_townall');
+await test('lgCodes ["^4520"] では、市区町村マスターの行から 45 の都道府県単位を取る', async () => {
+  // `${PP}000` の判定では 45 は選ばれない。市区町村マスターに 452092 の行があるので選ばれる
+  createTempCacheDir('dl00_city');
   const feed = loadFeed();
   const paths = [
     ...NATIONAL,
@@ -325,7 +323,7 @@ await test('必要な zip の URL のホストが data.address-br.digital.go.jp 
   createTempCacheDir('dl00_host');
   const feed = loadFeed();
   const target = 'mt_town/pref/mt_town_pref13.csv.zip';
-  placeCache(TOWN_ALL, lastModifiedOf(feed, TOWN_ALL));
+  placeCache(CITY_ALL, lastModifiedOf(feed, CITY_ALL));
   const dist = findDataset(feed, target).distribution.find((d) => d.accessURL.endsWith('.csv.zip'))!;
   dist.accessURL = `https://gov-csv-export-public.s3.ap-northeast-1.amazonaws.com/${target}`;
   await withMockAgent(async (agent) => {
@@ -380,17 +378,17 @@ function fullFeed(): Map<string, FeedEntry> {
 
 await test('selectRequiredFiles は lgCodes が空なら 47 都道府県とすべての市区町村単位を選ぶ', () => {
   const files = selectRequiredFiles(fullFeed(), parseSettings({}), new Set());
-  assert.equal(files.length, 5 + 47 * 4 + 3);
+  assert.equal(files.length, 4 + 47 * 4 + 3);
   assert.equal(files.filter((f) => f.pref_code === '47').length, 4);
 });
 
-await test('selectRequiredFiles は `${PP}000` の判定と町字マスターの都道府県の和集合を選ぶ', () => {
+await test('selectRequiredFiles は `${PP}000` の判定と市区町村マスターの都道府県の和集合を選ぶ', () => {
   const settings = parseSettings({ lgCodes: ['^4520'] });
   const without = selectRequiredFiles(fullFeed(), settings, new Set());
   assert.deepEqual(without.filter((f) => f.pref_code).map((f) => f.pref_code), []);
-  const withTownAll = selectRequiredFiles(fullFeed(), settings, new Set(['45']));
-  assert.deepEqual(withTownAll.filter((f) => f.pref_code).map((f) => f.pref_code), ['45', '45', '45', '45']);
-  assert.deepEqual(withTownAll.filter((f) => f.lg_code).map((f) => f.lg_code), ['452092']);
+  const withCity = selectRequiredFiles(fullFeed(), settings, new Set(['45']));
+  assert.deepEqual(withCity.filter((f) => f.pref_code).map((f) => f.pref_code), ['45', '45', '45', '45']);
+  assert.deepEqual(withCity.filter((f) => f.lg_code).map((f) => f.lg_code), ['452092']);
 });
 
 await test('フィードの identifier が重複する回は取り直し、欠けていないフィードでマニフェストを作る', async () => {

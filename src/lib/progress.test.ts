@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import test from 'node:test';
 import {
   DownloadProgress,
+  TaskProgress,
   displayWidth,
   estimateRemainingMs,
   formatBytes,
@@ -137,3 +138,94 @@ for (const columns of [76, 70, 50, 30, 12]) {
     }
   });
 }
+
+// --- TaskProgress(03・04)
+
+function ttyOutput(columns = 120) {
+  const writes: string[] = [];
+  const warnings: string[] = [];
+  const out: ProgressOutput = { tty: true, write: (s) => writes.push(s), columns: () => columns, warnLine: (s) => warnings.push(s) };
+  return { out, writes, warnings };
+}
+
+await test('TaskProgress は割合と残りを件数ではなく重みで見積もる', () => {
+  const clock = fakeClock();
+  const { out, writes } = ttyOutput();
+  // 大きいタスクから配るので、最初の 1 件で全体の 60% が終わる
+  const p = new TaskProgress([60, 20, 10, 10], '市区町村', out, { now: clock.now });
+  clock.advance(60_000);
+  p.taskDone(60, '鹿児島県鹿児島市');
+  const drawn = writes.at(-1)!.replace(CLEAR, '');
+  assert.match(drawn, /^\[#{12}-{8}\] 1\/4 市区町村 \(60%\) {2}経過 1:00 {2}残り約 0:40 {2}鹿児島県鹿児島市$/);
+});
+
+await test('TaskProgress は重みの合計が 0 なら件数で見積もる', () => {
+  const { out, lines } = lineOutput();
+  const p = new TaskProgress([0, 0, 0, 0], '都道府県', out, { now: () => 0 });
+  p.taskDone(0);
+  p.taskDone(0);
+  assert.match(lines.at(-1)!, /^2\/4 都道府県 \(50%\)/);
+});
+
+await test('TaskProgress は TTY で、ワーカーの行と警告の前に進捗行を消して描き直す', () => {
+  const { out, writes, warnings } = ttyOutput();
+  const p = new TaskProgress([1, 1], '市区町村', out, { now: () => 0 });
+  // 最初から 0 件の行を描く
+  assert.match(writes[0], /0\/2 市区町村/);
+  p.print({ lines: ['新潟県/長岡市: 973  件の町字の地番を出力した'], warnings: ['位置参照拡張がない'] });
+  assert.deepEqual(writes.slice(1), [
+    CLEAR,
+    '新潟県/長岡市: 973  件の町字の地番を出力した\n',
+    writes[3],
+    CLEAR,
+    writes[5],
+  ]);
+  assert.ok(writes[3].startsWith(`${CLEAR}[`));
+  assert.deepEqual(warnings, ['位置参照拡張がない']);
+  assert.equal(p.finish(), '0 市区町村 0:00');
+  assert.equal(writes.at(-1), CLEAR);
+});
+
+await test('TaskProgress は TTY でなければ、行をそのまま出し、10% ごとと最後に進捗を 1 行出す', () => {
+  const { out, lines } = lineOutput();
+  const weights = Array.from({ length: 20 }, () => 1);
+  const p = new TaskProgress(weights, '市区町村', out, { now: () => 0 });
+  p.log('a');
+  p.taskDone(1); // 5%: まだ出さない
+  assert.deepEqual(lines, ['a']);
+  p.taskDone(1); // 10%
+  assert.match(lines.at(-1)!, /^2\/20 市区町村 \(10%\) {2}経過 0:00/);
+  for (let i = 2; i < 20; i++) p.taskDone(1);
+  assert.match(lines.at(-1)!, /^20\/20 市区町村 \(100%\)/);
+  assert.equal(lines.filter((l) => /市区町村/.test(l)).length, 10);
+});
+
+for (const columns of [76, 50, 30, 12]) {
+  await test(`TaskProgress の行は ${columns} 桁の端末に収まる`, () => {
+    const clock = fakeClock();
+    const { out, writes } = ttyOutput(columns);
+    const p = new TaskProgress(Array.from({ length: 1892 }, () => 1), '市区町村', out, { now: clock.now });
+    clock.advance(95_000);
+    for (let i = 0; i < 25; i++) p.taskDone(1, '北海道虻田郡ニセコ町');
+    const drawn = writes.at(-1)!.replace(CLEAR, '');
+    assert.ok(displayWidth(drawn) < columns, `${displayWidth(drawn)}: ${drawn}`);
+    if (columns >= 50) {
+      assert.match(drawn, /25\/1892 市区町村/);
+      assert.match(drawn, /残り約 /);
+    }
+  });
+}
+
+await test('TaskProgress は extend で分母を増やし、skip で見込んだ分をまとめて済みにする', () => {
+  const { out, lines } = lineOutput();
+  const p = new TaskProgress([10, 10], '市区町村', out, { now: () => 0, lineIntervalMs: 0 });
+  p.extend(1, 0);
+  p.taskDone(0, '見込みになかった市');
+  assert.match(lines.at(-1)!, /^1\/3 市区町村 \(0%\)/);
+  p.taskDone(10, '見込んだ市');
+  assert.match(lines.at(-1)!, /^2\/3 市区町村 \(50%\)/);
+  p.skip(1, 10);
+  assert.match(lines.at(-1)!, /^3\/3 市区町村 \(100%\)/);
+  p.skip(0, 0); // 何もしない
+  assert.equal(lines.length, 3);
+});
