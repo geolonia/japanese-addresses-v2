@@ -217,6 +217,9 @@ export async function processChibanCity(task: ChibanCityTask): Promise<WorkerLog
       `「${searchQuery}」の ${readCount} 行のうち ${unknownCount} 行は、町字マスターに無い町字のため出力していません (町字ID ${unknownMachiAza.size} 件。例: ${examples})`,
     );
   }
+  if (readCount > 0 && writtenCount === 0) {
+    log.warnings.push(`「${searchQuery}」は出力できる行が無いため、-地番.txt を書きません(前のビルドの -地番.txt があれば、そのまま残ります)`);
+  }
 
   const line = await outputChibanData(outDir, path.join(
     ma.pref,

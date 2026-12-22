@@ -95,8 +95,10 @@ await test.describe('with filter for 465054 (鹿児島県熊毛郡屋久島町)'
       await writeManifest({ ...manifest, lg_codes: [], files });
       const machiAzaRows = rows.map((ma) => ({ ...ma, lg_code: '465011' }));
       const log = await processChibanCity({ lgCode: '465011', outDir: './out/api_kagoshima_yakushima_count', machiAzaRows });
-      assert.strictEqual(log.warnings.length, 1);
+      assert.strictEqual(log.warnings.length, 2);
       assert.match(log.warnings[0], /の (\d+) 行のうち \1 行は、別の市区町村の行のため出力していません/);
+      // すべての行を飛ばすと .txt を書かない。前のビルドの .txt が残りうることも知らせる
+      assert.match(log.warnings[1], /出力できる行が無いため、-地番\.txt を書きません/);
       assert.deepStrictEqual(log.lines, []);
     } finally {
       if (cacheDir === undefined) { delete process.env.CACHE_DIR; } else { process.env.CACHE_DIR = cacheDir; }
