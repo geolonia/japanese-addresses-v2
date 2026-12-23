@@ -7,6 +7,7 @@ import { projectABRData } from '../lib/proj.js';
 import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
 import { rawToMachiAza } from './02_machi_aza.js';
 import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
+import { writeFileAtomic } from '../lib/atomic_write.js';
 import { cachedFilePath } from '../lib/abr_cache.js';
 import { findManifestFile, loadManifest, prefCodesInManifest } from '../lib/manifest.js';
 import { stdoutProgressOutput, TaskProgress } from '../lib/progress.js';
@@ -146,8 +147,7 @@ async function outputRsdtData(outDir: string, outFilename: string, apiData: Rsdt
 
   const outFileTXT = path.join(outDir, 'ja', outFilename + '-住居表示.txt');
   const txt = serializeApiDataTxt(apiData);
-  await fs.promises.mkdir(path.dirname(outFileTXT), { recursive: true });
-  await fs.promises.writeFile(outFileTXT, txt.data);
+  await writeFileAtomic(outFileTXT, txt.data);
 
   // const outFilePbf = path.join(outDir, 'ja', outFilename + '.pbf');
   // fs.writeFileSync(outFilePbf, serializeApiDataPbf(apiData));

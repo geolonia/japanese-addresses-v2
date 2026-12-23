@@ -10,6 +10,24 @@ export function defaultWorkerCount(cpus: number, totalMemBytes: number): number 
   return Math.max(1, Math.min(cpus - 1, Math.floor(totalMemBytes / BYTES_PER_WORKER)));
 }
 
+// 使えるメモリの量。コンテナ(cgroup)のメモリ上限が物理メモリより小さければ、そちらを使う。
+// constrainedMemory() は、上限が無いか分からないときに 0 や、物理メモリよりずっと大きい値を返す
+export function availableMemoryBytes(
+  totalMemBytes: number = os.totalmem(),
+  constrainedBytes: number | undefined = process.constrainedMemory(),
+): number {
+  return constrainedBytes ? Math.min(totalMemBytes, constrainedBytes) : totalMemBytes;
+}
+
+// ワーカー 1 つのヒープ(old generation)の上限。超えたワーカーは、多くの場合、プロセス全体を落とさずに
+// ERR_WORKER_OUT_OF_MEMORY で失敗する(大きな Map の拡張など、一度に大きく確保して超えたときは、
+// V8 の FATAL ERROR でプロセスごと落ちることがある)。Buffer(zip や展開した CSV)はヒープの外なので数えない。
+// Node を --max-old-space-size 付きで起動すると、そのフラグがワーカーにも効いてこの上限は無視されるため、
+// package.json の run:03・run:04 では付けない。
+// 全国で最も大きかったのは 03 のワーカーで、GC の後に残る量が約 1.4GB だった(04 のワーカーは約 0.3GB)。
+// 元データの増加で全国のビルドが止まらないよう、その 2 倍強にする
+export const WORKER_MAX_HEAP_MB = 3072;
+
 // 起動するスレッド数。タスクより多くは起こさない(1 都道府県だけの変換で 9 スレッドを起こさない)
 export function poolSize(workers: number, taskCount: number): number {
   return Math.max(1, Math.min(workers, taskCount));
@@ -22,14 +40,19 @@ export function poolSize(workers: number, taskCount: number): number {
 // 全体が正の整数であることを正規表現で確かめてから Number で変換する。
 // 桁数が多すぎる入力は Number が Infinity を返し (`'9'.repeat(400)` など)、
 // `Infinity > 0` は真なので上限消滅と同じ結果になる。isSafeInteger で弾く。
+// 不正値は既定値に落とし、警告を 1 行出す(未指定と空文字列では出さない)。
 export function resolveWorkerCount(raw: string | undefined): number {
-  const fallback = defaultWorkerCount(os.availableParallelism(), os.totalmem());
+  const fallback = defaultWorkerCount(os.availableParallelism(), availableMemoryBytes());
   const trimmed = raw?.trim() ?? '';
-  if (!/^\d+$/.test(trimmed)) {
+  if (trimmed === '') {
     return fallback;
   }
-  const parsed = Number(trimmed);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+  const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+  if (Number.isSafeInteger(parsed) && parsed > 0) {
+    return parsed;
+  }
+  console.warn(`ABR_WORKERS は 1 以上の整数で指定してください (指定された値: ${raw})。既定値の ${fallback} を使います`);
+  return fallback;
 }
 
 // items を最大 concurrency 個まで並行して worker に流す。
@@ -81,6 +104,8 @@ export async function runWithConcurrency<T>(
 export type WorkerPoolOptions<T, R, M = never> = {
   /** 省略時は resolveWorkerCount(process.env.ABR_WORKERS) */
   workers?: number;
+  /** ワーカー 1 つのヒープの上限(MB)。省略時は WORKER_MAX_HEAP_MB */
+  maxHeapMb?: number;
   /** タスクが成功するたびに、その結果とタスクで呼ぶ。そのタスクの onMessage をすべて呼んだ後に呼ぶ */
   onSettled?: (result: R, task: T) => void;
   /**
@@ -137,23 +162,33 @@ function openTaskPort<T, M>(task: T, onMessage: (message: M, task: T) => void) {
 // プールは呼び出しのたびに作って最後に壊す。ワーカーは作った時点の process.env を持つため
 // (テストは CACHE_DIR や SETTINGS_JSON を実行中に書き換える)、モジュールの読み込み時には作らない。
 // 1 つでも失敗したら、以降のタスクは起動せず、実行中のタスクを待ってから最初の例外を投げる。
+// ワーカーがタスクの外で例外を出したとき(piscina の 'error' イベント)も同じ扱いにする。
+// リスナーがないと、その場でプロセスが落ち、ほかのワーカーが書いている途中のファイルを待てない。
 export async function runInWorkerPool<T, R, M = never>(
   workerUrl: URL,
   tasks: readonly T[],
   opts: WorkerPoolOptions<T, R, M> = {},
 ): Promise<R[]> {
   const workers = poolSize(opts.workers ?? resolveWorkerCount(process.env.ABR_WORKERS), tasks.length);
+  const maxHeapMb = opts.maxHeapMb ?? WORKER_MAX_HEAP_MB;
   const pool = new Piscina<TaskWithPort<T>, R>({
     filename: workerUrl.href,
     minThreads: workers,
     maxThreads: workers,
+    resourceLimits: { maxOldGenerationSizeMb: maxHeapMb },
   });
+  let outsideFailure: { error: unknown } | undefined = undefined;
+  pool.on('error', (error: unknown) => { outsideFailure ??= { error }; });
+  const throwOutsideFailure = () => {
+    if (outsideFailure) { throw outsideFailure.error; }
+  };
   const results: R[] = new Array<R>(tasks.length);
   try {
     await runWithConcurrency(
       tasks.map((task, index) => ({ task, index })),
       workers,
       async ({ task, index }) => {
+        throwOutsideFailure();
         let result: R;
         if (opts.onMessage) {
           const port = openTaskPort(task, opts.onMessage);
@@ -171,6 +206,15 @@ export async function runInWorkerPool<T, R, M = never>(
         opts.onSettled?.(result, task);
       },
     );
+    throwOutsideFailure();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | undefined)?.code === 'ERR_WORKER_OUT_OF_MEMORY') {
+      throw new Error(
+        `ワーカーのヒープが上限の ${maxHeapMb}MB を超えました。元データが大きくなっていないかを確かめ、必要なら src/lib/worker_pool.ts の WORKER_MAX_HEAP_MB を上げてください`,
+        { cause: err },
+      );
+    }
+    throw err;
   } finally {
     await pool.destroy();
   }

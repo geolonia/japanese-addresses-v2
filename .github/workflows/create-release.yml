@@ -146,7 +146,7 @@ jobs:
 
       # dist は build ジョブの成果物をそのまま使い、このジョブでは npm ci をしない。
       # このジョブは id-token: write を持つため ACTIONS_ID_TOKEN_REQUEST_* が全ステップに
-      # 露出しており、ここで依存をインストールすると better-sqlite3 / esbuild / fsevents の
+      # 露出しており、ここで依存をインストールすると esbuild / fsevents の
       # install スクリプトが「Trusted Publisher として公開できる環境」で走ってしまう。
       # 侵害された依存の postinstall にその力を渡さないため、依存のコードを一切実行しない。
       - uses: actions/download-artifact@v8

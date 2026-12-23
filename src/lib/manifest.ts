@@ -46,17 +46,31 @@ export async function writeManifest(m: Manifest): Promise<void> {
   }
 }
 
+// 読んだマニフェスト。04 は市区町村ごとに何度も引くので、ファイルが変わらない限り読み直さない。
+// writeManifest は rename で置き換えるので、inode と更新日時を見れば入れ替わりが分かる
+let cached: { stamp: string; manifest: Manifest } | undefined = undefined;
+
+async function readManifestFile(filePath: string): Promise<Manifest> {
+  // 読む前に stat する。読む間に入れ替わっても、次の呼び出しで食い違って読み直す
+  const st = await fs.promises.stat(filePath, { bigint: true });
+  const stamp = `${filePath}|${st.ino}|${st.mtimeNs}|${st.size}`;
+  if (cached?.stamp === stamp) { return cached.manifest; }
+  const manifest = JSON.parse(await fs.promises.readFile(filePath, 'utf-8')) as Manifest;
+  cached = { stamp, manifest };
+  return manifest;
+}
+
+// 返すオブジェクトは使い回すので、呼び出し側で変更しないこと
 export async function loadManifest(): Promise<Manifest> {
-  let raw: string;
+  let m: Manifest;
   try {
-    raw = await fs.promises.readFile(manifestPath(), 'utf-8');
+    m = await readManifestFile(manifestPath());
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new Error('マニフェストがありません。先に npm run run:00_download_latest を実行してください');
     }
     throw err;
   }
-  const m = JSON.parse(raw) as Manifest;
   const current = settingsLgCodes(await loadSettings());
   const same = m.lg_codes.length === current.length && m.lg_codes.every((c, i) => c === current[i]);
   if (!same) {
