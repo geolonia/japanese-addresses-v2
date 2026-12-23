@@ -29,7 +29,7 @@ export async function *mergeDataLeftJoin<T, U>(
       const rightData = rightMap.get(_createKey(data, keys));
       yield (rightData !== undefined
         ? Object.assign({}, data, rightData)
-        : data) as T | (T & U);
+        : data);
     }
     return;
   }
@@ -51,7 +51,7 @@ export async function *mergeDataLeftJoin<T, U>(
       continue;
     }
     for (const rightData of rows) {
-      yield Object.assign({}, data, rightData) as T & U;
+      yield Object.assign({}, data, rightData);
     }
   }
 }

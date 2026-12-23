@@ -18,10 +18,12 @@ function readUntilHeaderEnd(path: string): Promise<Buffer> {
     const readStream = fs.createReadStream(path);
     const chunks: Buffer[] = [];
     let foundEnd = false;
-    readStream.on('data', (chunk: Buffer) => {
+    readStream.on('data', (data) => {
       if (foundEnd) {
         return;
       }
+      // encoding を指定していないので、チャンクは常に Buffer で来る
+      const chunk = data as Buffer;
       const headerEndPos = chunk.indexOf(HEADER_END);
       if (headerEndPos !== -1) {
         foundEnd = true;

@@ -92,7 +92,7 @@ export async function* streamCSVForKey<T = Record<string, string>>(key: AbrSourc
     zip = await fs.promises.readFile(filePath);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error(`キャッシュに ${filePath} がありません。npm run run:00_download_latest を実行し直してください`);
+      throw new Error(`キャッシュに ${filePath} がありません。npm run run:00_download_latest を実行し直してください`, { cause: err });
     }
     throw err;
   }

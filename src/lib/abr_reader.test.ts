@@ -141,6 +141,10 @@ await test('マニフェストにあるのにファイルがないとエラー�
     parseCSVForKey('parcel', { lgCode: '131016' }),
     /キャッシュに .*mt_parcel_city131016\.csv\.zip がありません。npm run run:00_download_latest を実行し直してください/,
   );
+  await assert.rejects(
+    parseCSVForKey('parcel', { lgCode: '131016' }),
+    (err: Error) => (err.cause as NodeJS.ErrnoException)?.code === 'ENOENT',
+  );
 });
 
 await test('hasSourceFile は地番がマニフェストにあれば true、なければ false', async (t) => {

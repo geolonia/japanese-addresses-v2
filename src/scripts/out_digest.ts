@@ -16,7 +16,7 @@ export function normalizeForDigest(relPath: string, content: Buffer): Buffer {
   if (typeof json !== 'object' || json === null || !('meta' in json)) {
     return content;
   }
-  const meta = (json as { meta: unknown }).meta;
+  const meta = json.meta;
   if (typeof meta !== 'object' || meta === null) {
     return content;
   }

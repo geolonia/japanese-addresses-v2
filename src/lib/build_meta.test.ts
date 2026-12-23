@@ -48,6 +48,10 @@ await test('ja.json がないと、01 を案内するエラーになる', async 
     readBuildMeta(outDir, manifestOf('2026-02-03T04:05:06.000Z')),
     new Error(`${path.join(outDir, 'ja.json')} に meta がありません。01 を先に実行してください`),
   );
+  await assert.rejects(
+    readBuildMeta(outDir, manifestOf('2026-02-03T04:05:06.000Z')),
+    (err: Error) => (err.cause as NodeJS.ErrnoException)?.code === 'ENOENT',
+  );
 });
 
 await test('meta に source がないと、01 を案内するエラーになる', async () => {
@@ -65,6 +69,10 @@ await test('ja.json が壊れていると、読めないことと 01 を案内�
   await assert.rejects(
     readBuildMeta(outDir, manifestOf('2026-02-03T04:05:06.000Z')),
     /を読めません.*01 を先に実行してください$/,
+  );
+  await assert.rejects(
+    readBuildMeta(outDir, manifestOf('2026-02-03T04:05:06.000Z')),
+    (err: Error) => err.cause instanceof SyntaxError,
   );
 });
 
