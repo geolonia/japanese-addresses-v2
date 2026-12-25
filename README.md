@@ -186,7 +186,7 @@ $ ABR_WORKERS=4 npm run run:all
 
 `deploy/01a_create_archive.sh` は、`out/api` をまとめた `out/api-<YYYYMMDDHHmm>.tar.zst` を作ります。名前の日時は、`ja.json` の `meta.built` を日本時間にしたものです。例えば `built` が `2026-12-25T07:56:00.000Z` なら、`api-202612251656.tar.zst` になります。
 
-配信用のアーカイブは `https://japanese-addresses-v2.geoloniamaps.com/experimental/v1/` の下に、この名前で置きます。ビルドごとに別のファイルになり、前のアーカイブは残ります。
+配信用のアーカイブは `https://japanese-addresses-v2.geoloniamaps.com/experimental/v1/` の下に、この名前で置きます(`api/v1/` と同じく準備中です)。`run:01` からやり直すたびに別の名前になり、前のアーカイブは残ります。`run:01` をやり直さずに作り直したときは、同じ名前のアーカイブを上書きします。
 
 ### 手元で作ったデータの配信(メンテナー向け)
 
@@ -212,7 +212,7 @@ $ ABR_WORKERS=4 npm run run:all
     $ ./deploy/01_sync_to_s3.sh
     ```
 
-4. Cloudflare のキャッシュを消します。`--dryrun` を付けると、対象の URL を表示するだけで、削除はしません。
+4. Cloudflare のキャッシュから `api/v1/` 以下をすべて消します。`--dryrun` を付けると、送る内容を表示するだけで、削除はしません。
 
     ```shell
     $ export CLOUDFLARE_ZONE_ID=<ゾーン ID>

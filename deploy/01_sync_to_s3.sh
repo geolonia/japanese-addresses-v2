@@ -13,10 +13,13 @@ cd "$(dirname "$0")/.."
 SRC="./out/api"
 DEST="s3://japanese-addresses-v2.geoloniamaps.com/api/v1"
 
-if [ ! -f "$SRC/ja.json" ]; then
-  echo "$SRC/ja.json がありません。run:all を先に実行してください" >&2
-  exit 1
-fi
+# stats.json は最後の run:99 が書くので、run:all が途中で止まったデータを配信しない目印にする
+for f in ja.json stats.json; do
+  if [ ! -f "$SRC/$f" ]; then
+    echo "$SRC/$f がありません。run:all を最後まで実行してください" >&2
+    exit 1
+  fi
+done
 
 aws s3 sync \
   --cache-control="max-age=86400, public" \

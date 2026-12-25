@@ -9,4 +9,4 @@ if [ ! -f "$JA_JSON" ]; then
   echo "$JA_JSON がありません。run:all を先に実行してください" >&2
   exit 1
 fi
-jq -er '.meta.updated + 9 * 3600 | strftime("api-%Y%m%d%H%M.tar.zst")' "$JA_JSON"
+jq -er '.meta.updated | numbers | . + 9 * 3600 | strftime("api-%Y%m%d%H%M.tar.zst")' "$JA_JSON"
