@@ -70,6 +70,12 @@ await test.describe('with filter for 302015 (和歌山県和歌山市)', async (
     assert.equal(data[0].oaza_cho, '葵町');
     assert('地番' in (data[0].csv_ranges || {}));
     assert('住居表示' in (data[0].csv_ranges || {}));
+
+    // 丁目が算用数字の町字も、.txt と同じ名前で突き合わせられる
+    const imafuku1 = data.find((ma) => ma.machiaza_id === '0023001');
+    assert.equal(imafuku1?.chome, '１丁目');
+    assert('地番' in (imafuku1?.csv_ranges || {}));
+    assert('住居表示' in (imafuku1?.csv_ranges || {}));
   });
 
   await test('市区町村 JSON の meta が ja.json の時刻と市区町村の版になる', async () => {
