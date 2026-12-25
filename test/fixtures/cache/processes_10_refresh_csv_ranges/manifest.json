@@ -1,5 +1,5 @@
 {
-  "feed_fetched_at": "2026-12-20T16:04:46.157Z",
+  "feed_fetched_at": "2026-12-21T03:45:10.924Z",
   "lg_codes": [
     "302015"
   ],
@@ -41,6 +41,20 @@
       "path": "mt_pref_pos/mt_pref_pos_all.csv.zip",
       "title": "全国 都道府県マスター位置参照拡張",
       "last_modified": "2024-03-12T07:09:34.000Z"
+    },
+    {
+      "key": "blk",
+      "path": "mt_rsdtdsp_blk/pref/mt_rsdtdsp_blk_pref30.csv.zip",
+      "title": "和歌山県 住居表示-街区マスター",
+      "last_modified": "2025-10-27T10:21:55.000Z",
+      "pref_code": "30"
+    },
+    {
+      "key": "blk_pos",
+      "path": "mt_rsdtdsp_blk_pos/pref/mt_rsdtdsp_blk_pos_pref30.csv.zip",
+      "title": "和歌山県 住居表示-街区マスター位置参照拡張",
+      "last_modified": "2025-10-27T10:22:00.000Z",
+      "pref_code": "30"
     },
     {
       "key": "rsdt",

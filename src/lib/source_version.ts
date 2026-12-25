@@ -43,7 +43,8 @@ export function selectCitySourceFiles(
   };
 
   const selected = [require('town'), require('town_pos')];
-  if (outputs.hasRsdt) selected.push(require('rsdt'), require('rsdt_pos'));
+  // -住居表示.txt は住居と街区の両方から作る
+  if (outputs.hasRsdt) selected.push(require('rsdt'), require('rsdt_pos'), require('blk'), require('blk_pos'));
   if (outputs.hasChiban) {
     selected.push(require('parcel'));
     // 地番の位置参照は市区町村によってはないので、あれば加える

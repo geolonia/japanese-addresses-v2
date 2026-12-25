@@ -43,7 +43,7 @@ type ProcessMain = (argv: string[]) => Promise<void>;
 const STEP_KEYS = new Map<ProcessMain, readonly AbrSourceKey[]>([
   [mainPrefCity, ['pref', 'pref_pos', 'city', 'city_pos']],
   [mainMachiAza, ['town', 'town_pos']],
-  [mainRsdt, ['town', 'rsdt', 'rsdt_pos']],
+  [mainRsdt, ['town', 'blk', 'blk_pos', 'rsdt', 'rsdt_pos']],
   [mainChiban, ['town', 'parcel', 'parcel_pos']],
 ]);
 
@@ -66,7 +66,8 @@ const SPECS: FixtureSpec[] = [
   },
   {
     name: 'processes_03_make_rsdt',
-    lgCodes: ['131059'],
+    // 131024(中央区)は、住居が無く街区だけある町字(浜離宮庭園)を含めるため
+    lgCodes: ['131059', '131024'],
     steps: [mainRsdt],
   },
   {

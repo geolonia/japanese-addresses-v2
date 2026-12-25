@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseCSVForKey, streamCSVForKey } from '../lib/abr_reader.js';
 import { mergeRsdtdspRsdtData, RSDT_COLUMNS, RSDT_POS_COLUMNS, RsdtdspRsdtColumns, RsdtdspRsdtPosColumns } from '../lib/abr_data/rsdtdsp_rsdt.js';
+import { BLK_COLUMNS, BLK_POS_COLUMNS, BlkOrRsdtRow, mergeBlkAndRsdtRows, mergeRsdtdspBlkData, RsdtdspBlkColumns, RsdtdspBlkPosColumns } from '../lib/abr_data/rsdtdsp_blk.js';
 import { machiAzaName, RsdtApi, SingleRsdt } from '../data.js';
 import { projectABRData } from '../lib/proj.js';
 import { MachiAzaData } from '../lib/abr_data/machi_aza.js';
@@ -10,7 +11,7 @@ import { orderTasksBySize, runInWorkerPool } from '../lib/worker_pool.js';
 import { writeFileAtomic } from '../lib/atomic_write.js';
 import { cachedFilePath } from '../lib/abr_cache.js';
 import { findManifestFile, loadManifest, prefCodesInManifest } from '../lib/manifest.js';
-import { stdoutProgressOutput, TaskProgress } from '../lib/progress.js';
+import { emptyWorkerLog, stdoutProgressOutput, TaskProgress, type WorkerLog } from '../lib/progress.js';
 
 const HEADER_CHUNK_SIZE = 50_000;
 // const HEADER_PBF_CHUNK_SIZE = 8_192;
@@ -36,7 +37,7 @@ function serializeApiDataTxt(apiData: RsdtApi): { headerIterations: number, head
       `blk_num,rsdt_num,rsdt_num2,lng,lat`,
     ];
     for (const rsdt of rsdts) {
-      lines.push(`${rsdt.blk_num || ''},${rsdt.rsdt_num},${rsdt.rsdt_num2 || ''},${rsdt.point?.[0] || ''},${rsdt.point?.[1] || ''}`);
+      lines.push(`${rsdt.blk_num || ''},${rsdt.rsdt_num || ''},${rsdt.rsdt_num2 || ''},${rsdt.point?.[0] || ''},${rsdt.point?.[1] || ''}`);
     }
     outSections.push(Buffer.from(lines.join('\n') + '\n', 'utf8'));
   }
@@ -176,23 +177,52 @@ export function streamRsdtRows(prefCode: string) {
   return mergeRsdtdspRsdtData(mainStream, posStream);
 }
 
-// 都道府県 1 つ分の住居表示を、市区町村ごとの -住居表示.txt に書き出す
+// 都道府県 1 つ分の街区と位置参照を結合した行
+export function streamBlkRows(prefCode: string) {
+  const mainStream = streamCSVForKey<RsdtdspBlkColumns>('blk', { prefCode }, BLK_COLUMNS);
+  const posStream = streamCSVForKey<RsdtdspBlkPosColumns>('blk_pos', { prefCode }, BLK_POS_COLUMNS);
+  return mergeRsdtdspBlkData(mainStream, posStream);
+}
+
+// 突き合わせた 1 行を SingleRsdt にする。街区行は住居番号を省略し、代表点は街区の代表点。
+// 街区符号の無い街区(道路方式の町字。全国で 5 件)は照合に使えないので書かない(undefined)
+export function toSingleRsdt({ kind, row }: BlkOrRsdtRow): SingleRsdt | undefined {
+  if (kind === 'blk' && row.blk_num === '') {
+    return undefined;
+  }
+  const point = 'rep_srid' in row ? projectABRData(row) : undefined;
+  if (kind === 'blk') {
+    return { blk_num: row.blk_num, point };
+  }
+  return {
+    blk_num: row.blk_num === '' ? undefined : row.blk_num,
+    rsdt_num: row.rsdt_num,
+    rsdt_num2: row.rsdt_num2 === '' ? undefined : row.rsdt_num2,
+    point,
+  };
+}
+
+// 都道府県 1 つ分の住居表示を、市区町村ごとの -住居表示.txt に書き出す。
+// 街区を軸に住居を突き合わせ、各街区の街区行のあとにその街区の住居行を書く。
 // 町字はその都道府県の町字マスター(lgCodes で絞った行)から引く。
-// 市区町村を 1 つ書くたびに onCity を呼ぶ(ワーカーでは本体に送り、本体が進捗と行を出す)
+// 市区町村を 1 つ書くたびに onCity を呼ぶ(ワーカーでは本体に送り、本体が進捗と行を出す)。
+// 警告は進捗行に割り込まないよう、返して本体に出させる
 export async function processRsdtPref(
   { prefCode, outDir }: RsdtPrefTask,
   onCity: (done: RsdtCityDone) => void = () => {},
-): Promise<void> {
+): Promise<WorkerLog> {
+  const log = emptyWorkerLog();
   const machiAzaRows = await parseCSVForKey<MachiAzaData>('town', { prefCode });
   if (machiAzaRows.length === 0) {
-    return;
+    return log;
   }
   const machiAzaDataByCode = new Map(machiAzaRows.map((city) => [
     `${city.lg_code}|${city.machiaza_id}`,
     city
   ]));
 
-  const rawData = streamRsdtRows(prefCode);
+  let orphanRsdtCount = 0;
+  const rawData = mergeBlkAndRsdtRows(streamBlkRows(prefCode), streamRsdtRows(prefCode), () => { orphanRsdtCount++; });
 
   let lastOutPath: string | undefined = undefined;
   let lastMachiAza: MachiAzaData | undefined = undefined;
@@ -204,7 +234,12 @@ export async function processRsdtPref(
   let apiData: RsdtApi = [];
   let currentRsdtList: SingleRsdt[] = [];
   let currentMachiAza: MachiAzaData | undefined = undefined;
-  for await (const raw of rawData) {
+  for await (const merged of rawData) {
+    const rsdt = toSingleRsdt(merged);
+    if (!rsdt) {
+      continue;
+    }
+    const raw = merged.row;
     const ma = machiAzaDataByCode.get(`${raw.lg_code}|${raw.machiaza_id}`);
     if (!ma) {
       continue;
@@ -232,12 +267,7 @@ export async function processRsdtPref(
       currentMachiAza = ma;
     }
 
-    currentRsdtList.push({
-      blk_num: raw.blk_num === '' ? undefined : raw.blk_num,
-      rsdt_num: raw.rsdt_num,
-      rsdt_num2: raw.rsdt_num2 === '' ? undefined : raw.rsdt_num2,
-      point: 'rep_srid' in raw ? projectABRData(raw) : undefined,
-    });
+    currentRsdtList.push(rsdt);
   }
   if (currentMachiAza && currentRsdtList.length > 0) {
     apiData.push({
@@ -248,6 +278,10 @@ export async function processRsdtPref(
   if (lastOutPath) {
     await flush(lastMachiAza!, lastOutPath, apiData);
   }
+  if (orphanRsdtCount > 0) {
+    log.warnings.push(`都道府県 ${prefCode}: 街区マスターに無い街区の住居 ${orphanRsdtCount} 件を、住居行だけで出力した`);
+  }
+  return log;
 }
 
 // 住居表示の .txt が出ると見込む市区町村。住居表示フラグ(rsdt_addr_flg)が 0 でない町字を持つ市区町村。
@@ -297,7 +331,7 @@ async function main(argv: string[]) {
   const progress = new TaskProgress(weights, '市区町村', stdoutProgressOutput());
   let summary: string;
   try {
-    await runInWorkerPool<RsdtPrefTask, void, RsdtCityDone>(
+    await runInWorkerPool<RsdtPrefTask, WorkerLog, RsdtCityDone>(
       new URL('./03_rsdt_worker.ts', import.meta.url),
       orderedTasks,
       {
@@ -313,8 +347,9 @@ async function main(argv: string[]) {
             progress.taskDone(0, name);
           }
         },
-        // 見込んだのに .txt が出なかった市区町村を、都道府県が終わった時点で済みにする
-        onSettled: (_, task) => {
+        // ワーカーの警告を出し、見込んだのに .txt が出なかった市区町村を、都道府県が終わった時点で済みにする
+        onSettled: (log, task) => {
+          progress.print(log);
           const plan = plans.get(task)!;
           const missing = [...plan.expected].filter((lgCode) => !plan.seen.has(lgCode)).length;
           progress.skip(missing, missing * plan.cityWeight);

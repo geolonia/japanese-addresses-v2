@@ -7,6 +7,8 @@ export type AbrSourceKey =
   | 'city_pos'
   | 'town'
   | 'town_pos'
+  | 'blk'
+  | 'blk_pos'
   | 'rsdt'
   | 'rsdt_pos'
   | 'parcel'
@@ -32,6 +34,18 @@ export const ABR_SOURCES: readonly AbrSource[] = [
   { key: 'city_pos', unit: 'national', pathTemplate: 'mt_city_pos/mt_city_pos_all.csv.zip', required: true },
   { key: 'town', unit: 'pref', pathTemplate: 'mt_town/pref/mt_town_pref{PP}.csv.zip', required: true },
   { key: 'town_pos', unit: 'pref', pathTemplate: 'mt_town_pos/pref/mt_town_pos_pref{PP}.csv.zip', required: true },
+  {
+    key: 'blk',
+    unit: 'pref',
+    pathTemplate: 'mt_rsdtdsp_blk/pref/mt_rsdtdsp_blk_pref{PP}.csv.zip',
+    required: true,
+  },
+  {
+    key: 'blk_pos',
+    unit: 'pref',
+    pathTemplate: 'mt_rsdtdsp_blk_pos/pref/mt_rsdtdsp_blk_pos_pref{PP}.csv.zip',
+    required: true,
+  },
   {
     key: 'rsdt',
     unit: 'pref',
