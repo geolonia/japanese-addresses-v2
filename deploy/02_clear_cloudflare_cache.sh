@@ -10,10 +10,10 @@ set -euo pipefail
 
 BODY='{"prefixes":["japanese-addresses-v2.geoloniamaps.com/api/v1"]}'
 
-case "${1:-}" in
-  "") ;;
-  --dryrun) echo "$BODY"; exit 0 ;;
-  *) echo "不明な引数です: $1(使えるのは --dryrun だけです)" >&2; exit 2 ;;
+case "$#:${1:-}" in
+  0:) ;;
+  1:--dryrun) echo "$BODY"; exit 0 ;;
+  *) echo "不明な引数です: $*(使えるのは --dryrun だけです)" >&2; exit 2 ;;
 esac
 
 RES="$(curl -sS --request POST \
