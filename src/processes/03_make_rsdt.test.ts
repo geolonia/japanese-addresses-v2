@@ -85,7 +85,7 @@ await test.describe('with filter for 131059 (東京都文京区) and 131024 (東
 
     const headers = await getRangesFromCSV('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt');
     assert(typeof headers !== 'undefined');
-    assert.equal(headers[0].name, '白山一丁目');
+    assert.equal(headers[0].name, '白山１丁目');
   });
 
   await test('住居行は街区行を足す前と同じ内容・同じ順番のまま', async () => {
@@ -102,7 +102,7 @@ await test.describe('with filter for 131059 (東京都文京区) and 131024 (東
   });
 
   await test('各街区の街区行のあとに、同じ街区符号の住居行が続く', async () => {
-    const lines = (await sectionLines('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt', '白山一丁目')).slice(2);
+    const lines = (await sectionLines('./out/api_tokyo_bunkyo/ja/東京都/文京区-住居表示.txt', '白山１丁目')).slice(2);
     const [blk, next] = [lines[0].split(','), lines[1].split(',')];
     assert.match(lines[0], /^\d+,,,\d+\.\d+,\d+\.\d+$/);
     assert.notEqual(next[1], '');

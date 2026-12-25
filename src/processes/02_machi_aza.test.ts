@@ -45,88 +45,17 @@ const raw: MachiAzaData = {
   remarks: '',
 };
 
-await test('rawToMachiAza converts 全角算用(アラビア)数字 丁目 with 漢数字', () => {
-  const result = rawToMachiAza({ ...raw, chome: '３丁目' });
-  assert.strictEqual(result.chome, '三丁目');
-
-  const result2 = rawToMachiAza({ ...raw, chome: '１０丁目' });
-  assert.strictEqual(result2.chome, '十丁目');
-
-  const result3 = rawToMachiAza({ ...raw, chome: '２０丁目' });
-  assert.strictEqual(result3.chome, '二十丁目');
-
-  const result4 = rawToMachiAza({ ...raw, chome: '４９丁目' });
-  assert.strictEqual(result4.chome, '四十九丁目');
+await test('rawToMachiAza は chome を ABR の表記のまま出す', () => {
+  for (const chome of ['３丁目', '１０丁目', '3丁目', '49丁目', '３丁', '10丁', '三丁目', '四十九丁目', '三丁']) {
+    const result = rawToMachiAza({ ...raw, chome });
+    assert.strictEqual(result.chome, chome);
+    // chome_n は chome_number から作るので、chome の表記に左右されない
+    assert.strictEqual(result.chome_n, 3);
+  }
 });
 
-await test('rawToMachiAza converts 全角算用(アラビア)数字 丁 with 漢数字', () => {
-  const result = rawToMachiAza({ ...raw, chome: '３丁' });
-  assert.strictEqual(result.chome, '三丁');
-
-  const result2 = rawToMachiAza({ ...raw, chome: '１０丁' });
-  assert.strictEqual(result2.chome, '十丁');
-
-  const result3 = rawToMachiAza({ ...raw, chome: '２０丁' });
-  assert.strictEqual(result3.chome, '二十丁');
-
-  const result4 = rawToMachiAza({ ...raw, chome: '４９丁' });
-  assert.strictEqual(result4.chome, '四十九丁');
-});
-
-await test('rawToMachiAza converts 半角算用(アラビア)数字 丁目 with 漢数字', () => {
-  const result = rawToMachiAza({ ...raw, chome: '3丁目' });
-  assert.strictEqual(result.chome, '三丁目');
-
-  const result2 = rawToMachiAza({ ...raw, chome: '10丁目' });
-  assert.strictEqual(result2.chome, '十丁目');
-
-  const result3 = rawToMachiAza({ ...raw, chome: '20丁目' });
-  assert.strictEqual(result3.chome, '二十丁目');
-
-  const result4 = rawToMachiAza({ ...raw, chome: '49丁目' });
-  assert.strictEqual(result4.chome, '四十九丁目');
-});
-
-await test('rawToMachiAza converts 半角算用(アラビア)数字 丁 with 漢数字', () => {
-  const result = rawToMachiAza({ ...raw, chome: '3丁' });
-  assert.strictEqual(result.chome, '三丁');
-
-  const result2 = rawToMachiAza({ ...raw, chome: '10丁' });
-  assert.strictEqual(result2.chome, '十丁');
-
-  const result3 = rawToMachiAza({ ...raw, chome: '20丁' });
-  assert.strictEqual(result3.chome, '二十丁');
-
-  const result4 = rawToMachiAza({ ...raw, chome: '49丁' });
-  assert.strictEqual(result4.chome, '四十九丁');
-});
-
-await test('rawToMachiAza keeps 漢数字 丁目 as it is', () => {
-  const result = rawToMachiAza({ ...raw, chome: '三丁目' });
-  assert.strictEqual(result.chome, '三丁目');
-
-  const result2 = rawToMachiAza({ ...raw, chome: '十丁目' });
-  assert.strictEqual(result2.chome, '十丁目');
-
-  const result3 = rawToMachiAza({ ...raw, chome: '二十丁目' });
-  assert.strictEqual(result3.chome, '二十丁目');
-
-  const result4 = rawToMachiAza({ ...raw, chome: '四十九丁目' });
-  assert.strictEqual(result4.chome, '四十九丁目');
-});
-
-await test('rawToMachiAza keeps 漢数字 丁 as it is', () => {
-  const result = rawToMachiAza({ ...raw, chome: '三丁' });
-  assert.strictEqual(result.chome, '三丁');
-
-  const result2 = rawToMachiAza({ ...raw, chome: '十丁' });
-  assert.strictEqual(result2.chome, '十丁');
-
-  const result3 = rawToMachiAza({ ...raw, chome: '二十丁' });
-  assert.strictEqual(result3.chome, '二十丁');
-
-  const result4 = rawToMachiAza({ ...raw, chome: '四十九丁' });
-  assert.strictEqual(result4.chome, '四十九丁');
+await test('rawToMachiAza は chome が空なら省略する', () => {
+  assert.strictEqual(rawToMachiAza({ ...raw, chome: '', chome_number: '' }).chome, undefined);
 });
 
 await test('rawToMachiAza maps rsdt_addr_flg 1 to rsdt 1', () => {
