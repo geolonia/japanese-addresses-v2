@@ -17,13 +17,20 @@
 
 このデータを使用した API をご提供しています。現在、制限無しで無料公開をしていますが、様子を見ながら公開の停止や変更などを行うことがあります。商用稼働は、ご自身でデータを作成しホスティングすることを強くおすすめします。 Geolonia では有償で管理・ホスティングするサービスがありますので、ご利用の方はお問い合わせください。
 
+配信先は、データの形式の版ごとに分かれています。
+
+| URL | 内容 |
+| --- | --- |
+| `https://japanese-addresses-v2.geoloniamaps.com/api/v1/` | この README で説明している形式です。**準備中で、まだ配信していません。** |
+| `https://japanese-addresses-v2.geoloniamaps.com/api/` | v1 より前の形式です。都道府県と市区町村の `code` が数値であるなど、この README の説明と違うところがあります。 |
+
 ### 都道府県・市区町村エンドポイント
 
 ```
-https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
+https://japanese-addresses-v2.geoloniamaps.com/api/v1/ja.json
 ```
 
-例: [https://japanese-addresses-v2.geoloniamaps.com/api/ja.json](https://japanese-addresses-v2.geoloniamaps.com/api/ja.json)
+例: [https://japanese-addresses-v2.geoloniamaps.com/api/v1/ja.json](https://japanese-addresses-v2.geoloniamaps.com/api/v1/ja.json)
 
 ```
 { "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
@@ -61,7 +68,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
 ### 元データ一覧エンドポイント
 
 ```
-https://japanese-addresses-v2.geoloniamaps.com/api/sources.json
+https://japanese-addresses-v2.geoloniamaps.com/api/v1/sources.json
 ```
 
 `ja.json` のビルドに使った zip の一覧です。`meta` は `ja.json` と同じです。`path` の昇順に並びます。
@@ -75,12 +82,12 @@ https://japanese-addresses-v2.geoloniamaps.com/api/sources.json
 ### 町字エンドポイント
 
 ```
-https://japanese-addresses-v2.geoloniamaps.com/api/ja/<都道府県名>/<市区町村名>.json
+https://japanese-addresses-v2.geoloniamaps.com/api/v1/ja/<都道府県名>/<市区町村名>.json
 ```
 
 ※ 都道府県名及び市区町村名は URL エンコードを行ってください。
 
-例: [https://japanese-addresses-v2.geoloniamaps.com/api/ja/%E6%9D%B1%E4%BA%AC%E9%83%BD/%E6%96%B0%E5%AE%BF%E5%8C%BA.json](https://japanese-addresses-v2.geoloniamaps.com/api/ja/%E6%9D%B1%E4%BA%AC%E9%83%BD/%E6%96%B0%E5%AE%BF%E5%8C%BA.json)
+例: [https://japanese-addresses-v2.geoloniamaps.com/api/v1/ja/%E6%9D%B1%E4%BA%AC%E9%83%BD/%E6%96%B0%E5%AE%BF%E5%8C%BA.json](https://japanese-addresses-v2.geoloniamaps.com/api/v1/ja/%E6%9D%B1%E4%BA%AC%E9%83%BD/%E6%96%B0%E5%AE%BF%E5%8C%BA.json)
 
 ```
 { "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
@@ -177,7 +184,50 @@ $ ABR_WORKERS=4 npm run run:all
 
 ### アーカイブファイル作成
 
-`deploy/01a_create_archive.sh` を参照してください
+`deploy/01a_create_archive.sh` は、`out/api` をまとめた `out/api-<YYYYMMDDHHmm>.tar.zst` を作ります。名前の日時は、`ja.json` の `meta.built` を日本時間にしたものです。例えば `built` が `2026-12-25T07:56:00.000Z` なら、`api-202612251656.tar.zst` になります。
+
+配信用のアーカイブは `https://japanese-addresses-v2.geoloniamaps.com/experimental/v1/` の下に、この名前で置きます(`api/v1/` と同じく準備中です)。`run:01` からやり直すと別の名前になり、前のアーカイブは残ります。`run:01` をやり直さずに作り直したときと、同じ分のうちに `run:01` をやり直したときは、同じ名前になり、前のアーカイブを上書きします。
+
+### 手元で作ったデータの配信(メンテナー向け)
+
+手元で作ったデータを、AWS CLI で `api/v1/` に配信する手順です。[AWS CLI](https://aws.amazon.com/jp/cli/)、`jq`、`zstd`、`curl` と、配信先の S3 バケットに書き込める AWS の認証情報が必要です。
+
+1. 全国のデータを作ります。`settings.json` などで `lgCodes` をしぼっていると、しぼったままの `ja.json` が配信されるので、設定を外してください。前のビルドの残りを配信しないように、`out/api` は消してから作ります。
+
+    ```shell
+    $ rm -rf ./out/api
+    $ npm run run:all
+    ```
+
+2. 上げるファイルと配信先を確かめます。`--dryrun` を付けると、S3 には書き込みません。
+
+    ```shell
+    $ export AWS_PROFILE=<プロファイル名>
+    $ ./deploy/01_sync_to_s3.sh --dryrun
+    ```
+
+3. データを配信します。`ja.json` は最後に上がります。途中で失敗したときは、同じコマンドをもう一度実行してください。
+
+    ```shell
+    $ ./deploy/01_sync_to_s3.sh
+    ```
+
+4. Cloudflare のキャッシュから `api/v1/` 以下をすべて消します。`--dryrun` を付けると、送る内容を表示するだけで、削除はしません。
+
+    ```shell
+    $ export CLOUDFLARE_ZONE_ID=<ゾーン ID>
+    $ export CLOUDFLARE_TOKEN=<キャッシュを削除できる API トークン>
+    $ ./deploy/02_clear_cloudflare_cache.sh
+    ```
+
+5. アーカイブを作り、配信します。`01b_upload_archive.sh` にも `--dryrun` を付けられます。
+
+    ```shell
+    $ ./deploy/01a_create_archive.sh
+    $ ./deploy/01b_upload_archive.sh
+    ```
+
+キャッシュを消しても、利用者のブラウザのキャッシュは最大 24 時間残ります。
 
 ### API の構成
 
