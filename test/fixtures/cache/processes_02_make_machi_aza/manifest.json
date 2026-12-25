@@ -1,5 +1,5 @@
 {
-  "feed_fetched_at": "2026-08-06T12:01:49.000Z",
+  "feed_fetched_at": "2026-12-21T01:33:27.189Z",
   "lg_codes": [
     "452092"
   ],
@@ -8,14 +8,14 @@
       "key": "town",
       "path": "mt_town/pref/mt_town_pref45.csv.zip",
       "title": "宮崎県 町字マスター",
-      "last_modified": "2026-08-06T12:01:49.000Z",
+      "last_modified": "2026-12-17T09:05:30.000Z",
       "pref_code": "45"
     },
     {
       "key": "town_pos",
       "path": "mt_town_pos/pref/mt_town_pos_pref45.csv.zip",
       "title": "宮崎県 町字マスター位置参照拡張",
-      "last_modified": "2025-10-27T10:55:34.000Z",
+      "last_modified": "2025-10-27T10:55:39.000Z",
       "pref_code": "45"
     }
   ]

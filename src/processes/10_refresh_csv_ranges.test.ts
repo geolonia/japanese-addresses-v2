@@ -102,7 +102,7 @@ await test.describe('with filter for 302015 (和歌山県和歌山市)', async (
     const jaFile = `${OUT}/ja.json`;
     const ja = await readJson<PrefectureApi>(jaFile);
     const pref = ja.data[0];
-    const city = { code: 302023, city: '海南市', city_k: 'カイナンシ', city_r: 'Kainan-shi', point: [135.2, 34.15] as [number, number] };
+    const city = { code: '302023', city: '海南市', city_k: 'カイナンシ', city_r: 'Kainan-shi', point: [135.2, 34.15] as [number, number] };
     pref.cities.push(city);
     await fs.writeFile(jaFile, JSON.stringify(ja));
     const file = `${OUT}/ja/${prefectureName(pref)}/${cityName(city)}.json`;

@@ -28,7 +28,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
 ```
 { "meta": { "updated": 00000, "built": "…", "source": { "last_modified": "…", "digest": "…" } }, "data": [
   {
-	"code": 10006,
+	"code": "010006",
 	"pref": "北海道",
 	"point": [
 	  141.347906782,
@@ -36,7 +36,7 @@ https://japanese-addresses-v2.geoloniamaps.com/api/ja.json
 	]
 	"cities": [
 	  {
-		"code": 11011,
+		"code": "011011",
 		"city": "札幌市",
 		"ward": "中央区",
 		"point": [
@@ -123,6 +123,7 @@ $ npm run run:99_create_stats # 統計情報を作成
 一方 `run:10_refresh_csv_ranges` は、`run:01` が生成する `ja.json`、`run:02` が生成する `{市区町村}.json`、`run:03` と `run:04` が生成する `.txt` ファイルをすべて参照します。`.txt` ファイルが無い市区町村にも、`meta`(`updated`・`built`・`source`)は書かれます(CSV レンジだけが付きません)。スキップされるのは、`lgCodes` の対象外の市区町村と、`run:02` の JSON が無い市区町村だけです。そのため、`run:03` と `run:04` を実行していないと、CSV レンジが付かないまま処理が完了します。次の場合はエラーになります。
 
 * `run:01` の実行後にマニフェストが変わった場合(`run:01` からやり直してください)
+* `ja.json` の `code` が 6 桁の文字列でない場合。`code` を数値で書いていた前の版で作った `ja.json` が残っているときです(`run:01` からやり直してください。`run:02` も同じ理由で止まります)
 * `.txt` ファイルはあるのに、その zip がマニフェストにない場合(前のビルドの `.txt` が残っているときは削除してください)
 
 `run:01` をやり直すと、新しいビルドになります(`updated` が変わります)。そのあとは `run:02` 〜 `run:04` もやり直してから `run:10_refresh_csv_ranges` を実行してください。`run:10` が照合するのは `ja.json` とマニフェストだけで、`{市区町村}.json` と `.txt` がどのビルドで作られたかは確かめません。`run:02` 〜 `run:04` をやり直さないと、前のビルドのデータに今回の `meta` が書かれます。`run:00_download_latest` をやり直した場合も、`run:01` からやり直してください。

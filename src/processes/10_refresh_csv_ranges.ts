@@ -91,7 +91,7 @@ export type RefreshPrefTask = {
 async function refreshCity(pref: SinglePrefecture, city: SingleCity, task: RefreshPrefTask, settings: ParsedSettings): Promise<void> {
   const { apiDir, buildMeta } = task;
   const manifest = { files: task.manifestFiles };
-  const lgCode = city.code.toString().padStart(6, '0');
+  const lgCode = city.code;
   // 絞り込みの対象外の市区町村は何も読まず、JSON も触らない
   if (!lgCodeMatch(settings, lgCode)) {
     return;

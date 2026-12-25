@@ -36,6 +36,11 @@ export async function readBuildMeta(
   if (computeSourceVersion(manifest.files).digest !== meta.source.digest) {
     throw new Error('マニフェストが 01 の実行後に変わっています。01 からやり直してください');
   }
+  // code を数値で書いていた前の版の ja.json を、後の工程で分かりにくいエラーになる前に止める
+  const isLgCode = (code: unknown) => typeof code === 'string' && /^\d{6}$/.test(code);
+  if (!(parsed.data ?? []).every((pref) => isLgCode(pref.code) && (pref.cities ?? []).every((city) => isLgCode(city.code)))) {
+    throw new Error(`${jaPath} の code が 6 桁の文字列ではありません(古い形式です)。01 からやり直してください`);
+  }
   return { updated: meta.updated, built: meta.built, source: meta.source };
 }
 

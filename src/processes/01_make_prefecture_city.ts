@@ -57,7 +57,7 @@ async function main(argv: string[]) {
 
   for (const raw of rawPrefData) {
     prefApiData.push({
-      code: parseInt(raw.lg_code),
+      code: raw.lg_code,
       pref: raw.pref,
       pref_k: raw.pref_kana,
       pref_r: raw.pref_roma,
@@ -89,7 +89,7 @@ async function main(argv: string[]) {
       lastPref = raw.pref;
     }
     apiData.push({
-      code: parseInt(raw.lg_code),
+      code: raw.lg_code,
       county: raw.county === '' ? undefined : raw.county,
       county_k: raw.county_kana === '' ? undefined : raw.county_kana,
       county_r: raw.county_roma === '' ? undefined : raw.county_roma,

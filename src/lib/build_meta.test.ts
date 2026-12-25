@@ -89,6 +89,40 @@ await test('マニフェストの digest が ja.json と違うと、01 からの
   );
 });
 
+// 都道府県 1 件・市区町村 1 件の ja.json を書く(code 以外は最小限)
+const writeJaWithCodes = (outDir: string, manifest: Manifest, prefCode: unknown, cityCode: unknown) => {
+  const source = computeSourceVersion(manifest.files);
+  const data = [{ code: prefCode, pref: '北海道', cities: [{ code: cityCode, city: '札幌市', ward: '中央区' }] }];
+  fs.writeFileSync(path.join(outDir, 'ja.json'), JSON.stringify({ meta: { updated: 1, built: 'b', source }, data }));
+};
+
+await test('code が 6 桁の文字列なら、そのまま meta を返す', async () => {
+  const outDir = makeOutDir();
+  const manifest = manifestOf('2026-02-03T04:05:06.000Z');
+  writeJaWithCodes(outDir, manifest, '010006', '011011');
+  assert.equal((await readBuildMeta(outDir, manifest)).updated, 1);
+});
+
+await test('都道府県の code が数値(古い形式)だと、01 からのやり直しを案内するエラーになる', async () => {
+  const outDir = makeOutDir();
+  const manifest = manifestOf('2026-02-03T04:05:06.000Z');
+  writeJaWithCodes(outDir, manifest, 10006, '011011');
+  await assert.rejects(
+    readBuildMeta(outDir, manifest),
+    new Error(`${path.join(outDir, 'ja.json')} の code が 6 桁の文字列ではありません(古い形式です)。01 からやり直してください`),
+  );
+});
+
+await test('市区町村の code が数値(古い形式)だと、01 からのやり直しを案内するエラーになる', async () => {
+  const outDir = makeOutDir();
+  const manifest = manifestOf('2026-02-03T04:05:06.000Z');
+  writeJaWithCodes(outDir, manifest, '010006', 11011);
+  await assert.rejects(
+    readBuildMeta(outDir, manifest),
+    new Error(`${path.join(outDir, 'ja.json')} の code が 6 桁の文字列ではありません(古い形式です)。01 からやり直してください`),
+  );
+});
+
 await test('makeMeta はキーを決まった順に並べる', () => {
   assert.equal(
     JSON.stringify(makeMeta({ built: 'b', updated: 1 }, { digest: 'd', last_modified: 'l' })),
