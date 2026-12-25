@@ -166,6 +166,8 @@ await test.describe('with filter for 132276 (東京都羽村市)', async () => {
 
     const after = JSON.parse(await fs.readFile(jsonPath, 'utf-8')) as MachiAzaApi;
     assert.strictEqual(after.data.find((ma) => ma.machiaza_id === withData.machiaza_id)?.rsdt, 2, '実データがある 2 はそのまま');
-    assert.strictEqual(after.data.find((ma) => ma.machiaza_id === withoutData.machiaza_id)?.rsdt, undefined, '実データが無い 2 は消える');
+    const clearedTown = after.data.find((ma) => ma.machiaza_id === withoutData.machiaza_id);
+    assert(clearedTown, '実データが無い町字も、町字そのものは残る');
+    assert.strictEqual(clearedTown.rsdt, undefined, '実データが無い 2 は消える');
   });
 });
