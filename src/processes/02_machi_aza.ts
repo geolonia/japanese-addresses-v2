@@ -29,7 +29,8 @@ export function rawToMachiAza(raw: MachiAzaData | (MachiAzaData & MachiAzaPosDat
     koaza_k: raw.koaza_kana === '' ? undefined : raw.koaza_kana,
     koaza_r: raw.koaza_roma === '' ? undefined : raw.koaza_roma,
 
-    rsdt: raw.rsdt_addr_flg === '1' ? true : undefined,
+    // '2' は 02 で重複行を結合したときの合成値(実施・非実施の混在)
+    rsdt: raw.rsdt_addr_flg === '1' ? 1 : raw.rsdt_addr_flg === '2' ? 2 : undefined,
     point: 'rep_srid' in raw ? projectABRData(raw) : undefined,
   };
 }

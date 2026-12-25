@@ -129,14 +129,43 @@ await describe('abr_data/machi_aza_dedup', async () => {
   });
 
   await describe('mergeMachiAzaMainRow', async () => {
-    await test('flgが0→1の2行はOR結合でflg=1になり、mtd_codeは1側を採用する', () => {
+    await test('flgが0と1の2行は2(混在)になり、mtd_codeは1側を採用する', () => {
       const a = makeMainRow({ rsdt_addr_flg: '0', rsdt_addr_mtd_code: '0' });
       const b = makeMainRow({ rsdt_addr_flg: '1', rsdt_addr_mtd_code: '2' });
 
       const merged = mergeMachiAzaMainRow(a, b);
 
-      assert.strictEqual(merged.rsdt_addr_flg, '1');
+      assert.strictEqual(merged.rsdt_addr_flg, '2');
       assert.strictEqual(merged.rsdt_addr_mtd_code, '2');
+    });
+
+    await test('flgが1と0の逆順でも2(混在)になり、mtd_codeは1側を採用する', () => {
+      const a = makeMainRow({ rsdt_addr_flg: '1', rsdt_addr_mtd_code: '1' });
+      const b = makeMainRow({ rsdt_addr_flg: '0', rsdt_addr_mtd_code: '0' });
+
+      const merged = mergeMachiAzaMainRow(a, b);
+
+      assert.strictEqual(merged.rsdt_addr_flg, '2');
+      assert.strictEqual(merged.rsdt_addr_mtd_code, '1');
+    });
+
+    await test('3行以上の重複でも、一度2になったら1の行が続いても2のまま', () => {
+      const f0 = makeMainRow({ rsdt_addr_flg: '0', rsdt_addr_mtd_code: '0' });
+      const f1 = makeMainRow({ rsdt_addr_flg: '1', rsdt_addr_mtd_code: '1' });
+
+      const merged = mergeMachiAzaMainRow(mergeMachiAzaMainRow(f0, f1), f1);
+
+      assert.strictEqual(merged.rsdt_addr_flg, '2');
+      assert.strictEqual(merged.rsdt_addr_mtd_code, '1');
+    });
+
+    await test('flgが両方1の場合はflg=1のまま維持する', () => {
+      const a = makeMainRow({ rsdt_addr_flg: '1', rsdt_addr_mtd_code: '1' });
+      const b = makeMainRow({ rsdt_addr_flg: '1', rsdt_addr_mtd_code: '1' });
+
+      const merged = mergeMachiAzaMainRow(a, b);
+
+      assert.strictEqual(merged.rsdt_addr_flg, '1');
     });
 
     await test('flgが両方0の場合はflg=0のまま維持する', () => {
@@ -159,14 +188,14 @@ await describe('abr_data/machi_aza_dedup', async () => {
       assert.strictEqual(warn.mock.calls.length, 1);
     });
 
-    await test('flg以外が不一致でもrsdt_addr_flgのOR結合は維持する', (t) => {
+    await test('flg以外が不一致でもrsdt_addr_flgの食い違いは2にする', (t) => {
       const warn = t.mock.method(console, 'warn', () => {});
       const a = makeMainRow({ efct_date: '1947-04-17', rsdt_addr_flg: '0', rsdt_addr_mtd_code: '0' });
       const b = makeMainRow({ efct_date: '2020-01-01', rsdt_addr_flg: '1', rsdt_addr_mtd_code: '2' });
 
       const merged = mergeMachiAzaMainRow(a, b);
 
-      assert.strictEqual(merged.rsdt_addr_flg, '1');
+      assert.strictEqual(merged.rsdt_addr_flg, '2');
       assert.strictEqual(merged.rsdt_addr_mtd_code, '2');
       assert.strictEqual(merged.efct_date, '1947-04-17');
       assert.strictEqual(warn.mock.calls.length, 1);

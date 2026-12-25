@@ -8,12 +8,15 @@ import { MachiAzaData, MachiAzaPosData } from './machi_aza.js';
 //   全件をメモリにバッファすることなくストリーミングで畳み込める。
 //   前提が崩れている(同一キーが非隣接で再出現する)場合は、黙って
 //   取りこぼす代わりにErrorをthrowして処理を止める。
-// - `mergeMachiAzaMainRow` は、`rsdt_addr_flg`(住居表示フラグ)について
-//   重複する2行のいずれかが `'1'` であれば結果も `'1'` とするOR結合を行う
-//   (両方 `'0'` の場合のみ `'0'` のまま)。
+// - `mergeMachiAzaMainRow` は、`rsdt_addr_flg`(住居表示フラグ)が重複する
+//   2行で食い違う(`'0'` と `'1'`)場合、町字の中に住居表示の実施区域と
+//   非実施区域が混在しているとみなし、合成値 `'2'` にする。これは新フォーマット
+//   (2027年1月予定)の `rsdt_addr_code` = 2「実施・非実施の混在」と同じ意味。
+//   一度 `'2'` になった行は、3行目以降がどの値でも `'2'` のまま。
+//   一致する場合はその値のまま。
 // - フラグ以外のフィールドが食い違う想定外のケースでは、警告を出しつつ
 //   先に出現した行の値を採用して継続する(全国パイプラインを1件の想定外
-//   データで止めない方針)。OR結合はこの場合も従来どおり適用する。
+//   データで止めない方針)。フラグの結合はこの場合も同じように行う。
 
 function makeKey<T>(row: T, keys: (keyof T & string)[]): string {
   const record = row as unknown as Record<string, string>;
@@ -66,7 +69,7 @@ export function mergeMachiAzaMainRow(a: MachiAzaData, b: MachiAzaData): MachiAza
     return a[field] !== b[field];
   });
 
-  // 想定外の不一致は警告するが、rsdt_addr_flgのOR結合自体は続行する。
+  // 想定外の不一致は警告するが、rsdt_addr_flgの結合自体は続行する。
   // ここでreturnしてしまうと、重複行の解消という本来の目的(食い違うflgの
   // 統合)が、無関係なフィールドの不一致を巻き添えにして達成できなくなる。
   if (mismatchedFields.length > 0) {
@@ -75,13 +78,13 @@ export function mergeMachiAzaMainRow(a: MachiAzaData, b: MachiAzaData): MachiAza
     );
   }
 
-  if (a.rsdt_addr_flg === '1') {
+  if (a.rsdt_addr_flg === b.rsdt_addr_flg) {
     return a;
   }
-  if (b.rsdt_addr_flg === '1') {
-    return { ...a, rsdt_addr_flg: '1', rsdt_addr_mtd_code: b.rsdt_addr_mtd_code };
-  }
-  return a;
+  // 食い違えば混在('2')。住居表示の方式(mtd_code)は、住居表示を実施している側
+  // ('1' か、既に結合済みの '2')の値を採る
+  const mtdCode = a.rsdt_addr_flg !== '0' ? a.rsdt_addr_mtd_code : b.rsdt_addr_mtd_code;
+  return { ...a, rsdt_addr_flg: '2', rsdt_addr_mtd_code: mtdCode };
 }
 
 export function mergeMachiAzaPosRow(a: MachiAzaPosData, b: MachiAzaPosData): MachiAzaPosData {

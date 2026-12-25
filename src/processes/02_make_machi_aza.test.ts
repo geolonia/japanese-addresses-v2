@@ -32,7 +32,7 @@ await test.describe('with filter for 452092 (宮崎県えびの市)', async () =
     assert.equal(eData.find((city) => city.machiaza_id === '0001000')?.oaza_cho, '大字池島');
   });
 
-  await test('2 ワーカーでも同じ JSON と全国の件数を出す', async (t) => {
+  await test('2 ワーカーでも同じ JSON と町字の合計を出す', async (t) => {
     // 期待値はこのテストの中で 1 ワーカーで作る(ほかのテストの出力に頼らず、単独でも動くように)
     const expectedDir = './out/api_miyazaki_ebino_w1';
     const outDir = './out/api_miyazaki_ebino_w2';
@@ -52,7 +52,7 @@ await test.describe('with filter for 452092 (宮崎県えびの市)', async () =
       log.mock.restore();
     }
     const lines = log.mock.calls.map((c) => String(c.arguments[0]));
-    assert(lines.includes('全国: 30 件の町字を出力した'), lines.join('\n'));
+    assert(lines.some((l) => l.startsWith('町字を出力しました (30 町字 / ')), lines.join('\n'));
     const expected = await fs.readFile(`${expectedDir}/ja/宮崎県/えびの市.json`);
     const actual = await fs.readFile(`${outDir}/ja/宮崎県/えびの市.json`);
     assert(actual.equals(expected));
